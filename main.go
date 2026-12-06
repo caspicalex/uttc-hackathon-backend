@@ -47,9 +47,13 @@ func main() {
 	// DBを閉じる
 	closeDBWithSysCall(db)
 
-	// HTTPサーバー起動(8000番ポート)
-	log.Println("Listening...")
-	if err := http.ListenAndServe(":8000", nil); err != nil {
+	// HTTPサーバーの起動
+	port := os.Getenv("MYSQL_PORT")
+	if port == "" { port = "8080" }
+
+	log.Println("Listening on :" + port)
+
+	if err := http.ListenAndServe(":"+port, nil); err != nil {
 		log.Fatal(err)
 	}
 }
