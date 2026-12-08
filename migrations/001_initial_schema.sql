@@ -20,6 +20,7 @@ CREATE TABLE items (
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_items_seller FOREIGN KEY (seller_id) REFERENCES users(id),
     CONSTRAINT chk_items_price CHECK (price > 0),
+    CONSTRAINT chk_items_sold_status CHECK (sold_status IN ('available', 'in_transaction', 'sold', 'paused')),
     INDEX idx_items_status_created (sold_status, created_at),
     INDEX idx_items_seller_created (seller_id, created_at)
 );

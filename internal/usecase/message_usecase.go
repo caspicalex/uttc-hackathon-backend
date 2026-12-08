@@ -1,7 +1,7 @@
 package usecase
 
 import (
-	"database/sql"
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -11,31 +11,49 @@ import (
 	"uttc/hackathon/internal/model"
 )
 
-func CreateConversationUsecase(db *sql.DB, productID, buyerID string) (model.Conversation, bool, error) {
-	return dao.CreateOrGetConversationDAO(db, ulid.Make().String(), productID, buyerID)
+type MessageService interface {
+	CreateConversationUsecase(context.Context, string, string) (model.Conversation, bool, error)
+	ListConversationsUsecase(context.Context, string) ([]model.Conversation, error)
+	ListMessagesUsecase(context.Context, string, string) ([]model.Message, error)
+	SendMessageUsecase(context.Context, string, string, string) (model.Message, error)
 }
 
-func ListConversationsUsecase(db *sql.DB, userID string) ([]model.Conversation, error) {
-	return dao.ListConversationsDAO(db, userID)
+type messageUsecase struct {
+	repository dao.MessageRepository
 }
 
-func ListMessagesUsecase(db *sql.DB, conversationID, userID string) ([]model.Message, error) {
-	thread, err := dao.GetConversationDAO(db, conversationID, "", "")
+func NewMessageService(repo dao.MessageRepository) MessageService {
+	return &messageUsecase{repository: repo}
+}
+
+func (s *messageUsecase) CreateConversationUsecase(
+	ctx context.Context,
+	productID, buyerID string,
+) (model.Conversation, bool, error) {
+	return s.repository.CreateOrGetConversationDAO(ctx, ulid.Make().String(), productID, buyerID)
+}
+
+func (s *messageUsecase) ListConversationsUsecase(ctx context.Context, userID string) ([]model.Conversation, error) {
+	return s.repository.ListConversationsDAO(ctx, userID)
+}
+
+func (s *messageUsecase) ListMessagesUsecase(ctx context.Context, conversationID, userID string) ([]model.Message, error) {
+	thread, err := s.repository.FindConversationDAO(ctx, conversationID, "", "")
 	if err != nil {
 		return nil, err
 	}
 	if thread.BuyerID != userID && thread.SellerID != userID {
 		return nil, model.ErrForbidden
 	}
-	return dao.ListMessagesDAO(db, conversationID)
+	return s.repository.ListMessagesDAO(ctx, conversationID)
 }
 
-func SendMessageUsecase(db *sql.DB, conversationID, senderID, text string) (model.Message, error) {
+func (s *messageUsecase) SendMessageUsecase(ctx context.Context, conversationID, senderID, text string) (model.Message, error) {
 	text = strings.TrimSpace(text)
 	if text == "" || len(text) > 2000 {
 		return model.Message{}, model.ErrInvalid
 	}
-	thread, err := dao.GetConversationDAO(db, conversationID, "", "")
+	thread, err := s.repository.FindConversationDAO(ctx, conversationID, "", "")
 	if err != nil {
 		return model.Message{}, err
 	}
@@ -54,7 +72,7 @@ func SendMessageUsecase(db *sql.DB, conversationID, senderID, text string) (mode
 		ID: ulid.Make().String(), ConversationID: conversationID, ProductID: thread.ProductID,
 		SenderID: senderID, SenderUsername: senderName, ReceiverID: receiverID, Text: text, CreatedAt: time.Now().UTC(),
 	}
-	if err := dao.CreateMessageDAO(db, message); err != nil {
+	if err := s.repository.CreateMessageDAO(ctx, message); err != nil {
 		return model.Message{}, fmt.Errorf("send message: %w", err)
 	}
 	return message, nil

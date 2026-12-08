@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"io"
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
@@ -49,10 +50,8 @@ func (g *VertexGenerator) GenerateDescription(ctx context.Context, title, catego
 	}
 
 	endpoint := fmt.Sprintf(
-		"https://%s-aiplatform.googleapis.com/v1/projects/%s/locations/%s/publishers/google/models/%s:generateContent",
-		url.PathEscape(g.location),
+		"https://aiplatform.googleapis.com/v1/projects/%s/locations/global/publishers/google/models/%s:generateContent",
 		url.PathEscape(g.project),
-		url.PathEscape(g.location),
 		url.PathEscape(g.model),
 	)
 	prompt := fmt.Sprintf(
@@ -62,11 +61,11 @@ func (g *VertexGenerator) GenerateDescription(ctx context.Context, title, catego
 		{
 			"title": %q,
 			"category": %q,
-			"condition": %q
+			"quality": %q
 		}`,
 		title,
 		category,
-		condition,
+		quality,
 	)
 	payload := map[string]any{
 		"contents": []any{
@@ -99,7 +98,9 @@ func (g *VertexGenerator) GenerateDescription(ctx context.Context, title, catego
 	}
 	defer response.Body.Close()
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return "", fmt.Errorf("Vertex AI returned status %d", response.StatusCode)
+		// return "", fmt.Errorf("Vertex AI returned status %d", response.StatusCode)
+		body, _ := io.ReadAll(response.Body)
+		return "", fmt.Errorf("Vertex AI returned status %d (url=%s): %s", response.StatusCode, endpoint, string(body))
 	}
 
 	var result struct {

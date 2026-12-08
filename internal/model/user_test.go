@@ -9,7 +9,7 @@ func TestUserValidate(t *testing.T) {
 	tests := []struct {
 		name    string
 		user    User
-		field  string
+		field   string
 		wantErr bool
 	}{
 		{name: "valid username", user: User{Username: "seller"}, field: "username"},

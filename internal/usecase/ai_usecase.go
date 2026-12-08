@@ -9,7 +9,17 @@ import (
 	"uttc/hackathon/internal/model"
 )
 
-func GenerateDescriptionUsecase(ctx context.Context, title, category, quality string) (string, error) {
+type AIService interface {
+	GenerateDescriptionUsecase(context.Context, string, string, string) (string, error)
+}
+
+type aiUsecase struct{}
+
+func NewAIService() AIService {
+	return &aiUsecase{}
+}
+
+func (s *aiUsecase) GenerateDescriptionUsecase(ctx context.Context, title, category, quality string) (string, error) {
 	title = strings.TrimSpace(title)
 	category = strings.TrimSpace(category)
 	if title == "" || category == "" {

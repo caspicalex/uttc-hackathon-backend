@@ -1,12 +1,42 @@
 package dao
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 
 	"uttc/hackathon/internal/model"
 )
+
+type rowScanner interface {
+	Scan(...any) error
+}
+
+func scanProduct(row rowScanner) (model.Product, error) {
+	var item model.Product
+	var lengthMM, widthMM sql.NullFloat64
+	var soldStatus string
+	err := row.Scan(
+		&item.ID, &item.Title, &item.Description, &item.Price, &item.Category,
+		&item.Quality, &soldStatus, &item.SellerID, &item.SellerUsername,
+		&item.ImagePath, &lengthMM, &widthMM, &item.BuyerID, &item.CreatedAt,
+	)
+	if err != nil {
+		return model.Product{}, err
+	}
+	item.SoldStatus = model.ItemStatus(soldStatus)
+	if !item.SoldStatus.Validate() {
+		return model.Product{}, fmt.Errorf("invalid item sold status %q", soldStatus)
+	}
+	if lengthMM.Valid {
+		item.LengthMM = &lengthMM.Float64
+	}
+	if widthMM.Valid {
+		item.WidthMM = &widthMM.Float64
+	}
+	return item, nil
+}
 
 const productColumns = `
 	i.id, i.title, i.price, i.details, i.category, i.quality, i.sold_status,
@@ -19,38 +49,30 @@ const productJoins = `
 	JOIN users seller ON seller.id = i.seller_id
 	LEFT JOIN purchases p ON p.item_id = i.id`
 
-type rowScanner interface {
-	Scan(...any) error
+type ProductRepository interface {
+	CreateDAO(context.Context, model.Product) error
+	ListDAO(context.Context) ([]model.Product, error)
+	FindByIDDAO(context.Context, string) (model.Product, error)
+	ListBySellerDAO(context.Context, string) ([]model.Product, error)
+	ListPurchasesByBuyerDAO(context.Context, string) ([]model.Product, error)
 }
 
-func scanProduct(row rowScanner) (model.Product, error) {
-	var item model.Product
-	var lengthMM, widthMM sql.NullFloat64
-	err := row.Scan(
-		&item.ID, &item.Title, &item.Description, &item.Price, &item.Category,
-		&item.Quality, &item.SoldStatus, &item.SellerID, &item.SellerUsername,
-		&item.ImagePath, &lengthMM, &widthMM, &item.BuyerID, &item.CreatedAt,
-	)
-	if err != nil {
-		return model.Product{}, err
-	}
-	if lengthMM.Valid {
-		item.LengthMM = &lengthMM.Float64
-	}
-	if widthMM.Valid {
-		item.WidthMM = &widthMM.Float64
-	}
-	return item, nil
+type productDAO struct {
+	db *sql.DB
 }
 
-func CreateProductDAO(db *sql.DB, item model.Product) error {
-	tx, err := db.Begin()
+func NewProductRepository(db *sql.DB) ProductRepository {
+	return &productDAO{db: db}
+}
+
+func (r *productDAO) CreateDAO(ctx context.Context, item model.Product) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin create product: %w", err)
 	}
 	defer tx.Rollback()
 
-	_, err = tx.Exec(
+	_, err = tx.ExecContext(ctx,
 		`INSERT INTO items (id, seller_id, title, details, price, category, quality, sold_status, length_mm, width_mm)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		item.ID, item.SellerID, item.Title, item.Description, item.Price, item.Category,
@@ -61,7 +83,7 @@ func CreateProductDAO(db *sql.DB, item model.Product) error {
 	}
 	if item.ImagePath != "" {
 		imageID := newID()
-		_, err = tx.Exec(
+		_, err = tx.ExecContext(ctx,
 			`INSERT INTO item_images (id, item_id, image_path, display_order)
 			VALUES (?, ?, ?, 0)`,
 			imageID, item.ID, item.ImagePath,
@@ -76,11 +98,12 @@ func CreateProductDAO(db *sql.DB, item model.Product) error {
 	return nil
 }
 
-func ListProductsDAO(db *sql.DB) ([]model.Product, error) {
-	rows, err := db.Query(
-		`SELECT ` + productColumns + ` FROM items i ` +
-		productJoins + ` WHERE i.sold_status = 'available'
+func (r *productDAO) ListDAO(ctx context.Context) ([]model.Product, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT `+productColumns+` FROM items i `+
+			productJoins+` WHERE i.sold_status = ?
 		ORDER BY i.created_at DESC`,
+		string(model.ItemStatusAvailable),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list products: %w", err)
@@ -89,10 +112,10 @@ func ListProductsDAO(db *sql.DB) ([]model.Product, error) {
 	return collectProducts(rows)
 }
 
-func GetProductDAO(db *sql.DB, productID string) (model.Product, error) {
-	item, err := scanProduct(db.QueryRow(
-		`SELECT `+ productColumns + ` FROM items i ` +
-		productJoins + ` WHERE i.id = ?`,
+func (r *productDAO) FindByIDDAO(ctx context.Context, productID string) (model.Product, error) {
+	item, err := scanProduct(r.db.QueryRowContext(ctx,
+		`SELECT `+productColumns+` FROM items i `+
+			productJoins+` WHERE i.id = ?`,
 		productID,
 	))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -104,10 +127,10 @@ func GetProductDAO(db *sql.DB, productID string) (model.Product, error) {
 	return item, nil
 }
 
-func ListSellerProductsDAO(db *sql.DB, sellerID string) ([]model.Product, error) {
-	rows, err := db.Query(
-		`SELECT `+ productColumns + ` FROM items i ` +
-		productJoins + ` WHERE i.seller_id = ?
+func (r *productDAO) ListBySellerDAO(ctx context.Context, sellerID string) ([]model.Product, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT `+productColumns+` FROM items i `+
+			productJoins+` WHERE i.seller_id = ?
 		ORDER BY i.created_at DESC`,
 		sellerID,
 	)
@@ -118,10 +141,10 @@ func ListSellerProductsDAO(db *sql.DB, sellerID string) ([]model.Product, error)
 	return collectProducts(rows)
 }
 
-func ListBuyerPurchasesDAO(db *sql.DB, buyerID string) ([]model.Product, error) {
-	rows, err := db.Query(
-		`SELECT `+ productColumns + ` FROM items i ` +
-		productJoins + `
+func (r *productDAO) ListPurchasesByBuyerDAO(ctx context.Context, buyerID string) ([]model.Product, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT `+productColumns+` FROM items i `+
+			productJoins+`
 		JOIN purchases buyer_purchase ON buyer_purchase.item_id = i.id
 		WHERE buyer_purchase.buyer_id = ?
 		ORDER BY buyer_purchase.created_at DESC`,

@@ -1,9 +1,9 @@
 package usecase
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -16,7 +16,22 @@ import (
 	"uttc/hackathon/internal/model"
 )
 
-func RegisterUserUsecase(db *sql.DB, user model.User) (string, error) {
+type UserService interface {
+	RegisterUserUsecase(context.Context, model.User) (string, error)
+	LoginUserUsecase(context.Context, string, string) (model.User, error)
+	CreateSessionUsecase(context.Context, string) (string, error)
+	AuthenticateUserUsecase(context.Context, string) (model.User, error)
+}
+
+type userUsecase struct {
+	repository dao.UserRepository
+}
+
+func NewUserService(repo dao.UserRepository) UserService {
+	return &userUsecase{repository: repo}
+}
+
+func (s *userUsecase) RegisterUserUsecase(ctx context.Context, user model.User) (string, error) {
 	user.Username = strings.TrimSpace(user.Username)
 	user.Email = strings.ToLower(strings.TrimSpace(user.Email))
 	for _, field := range []string{"username", "email", "password"} {
@@ -31,15 +46,15 @@ func RegisterUserUsecase(db *sql.DB, user model.User) (string, error) {
 	}
 	user.ID = ulid.Make().String()
 	user.PasswordHash = passwordHash
-	if err := dao.RegisterUserDAO(db, user); err != nil {
+	if err := s.repository.RegisterDAO(ctx, user); err != nil {
 		return "", err
 	}
 	return user.ID, nil
 }
 
-func LoginUserUsecase(db *sql.DB, email, password string) (model.User, error) {
+func (s *userUsecase) LoginUserUsecase(ctx context.Context, email, password string) (model.User, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
-	user, err := dao.GetUserByEmailDAO(db, email)
+	user, err := s.repository.FindByEmailDAO(ctx, email)
 	if errors.Is(err, model.ErrNotFound) {
 		return model.User{}, model.ErrUnauthorized
 	}
@@ -52,25 +67,25 @@ func LoginUserUsecase(db *sql.DB, email, password string) (model.User, error) {
 	return user.Public(), nil
 }
 
-func CreateSessionUsecase(db *sql.DB, userID string) (string, error) {
+func (s *userUsecase) CreateSessionUsecase(ctx context.Context, userID string) (string, error) {
 	var randomToken [32]byte
 	if _, err := rand.Read(randomToken[:]); err != nil {
 		return "", fmt.Errorf("generate session token: %w", err)
 	}
 	token := hex.EncodeToString(randomToken[:])
 	tokenHash := sha256.Sum256([]byte(token))
-	if err := dao.CreateSessionDAO(db, hex.EncodeToString(tokenHash[:]), userID, time.Now().Add(7*24*time.Hour)); err != nil {
+	if err := s.repository.CreateSessionDAO(ctx, hex.EncodeToString(tokenHash[:]), userID, time.Now().Add(7*24*time.Hour)); err != nil {
 		return "", err
 	}
 	return token, nil
 }
 
-func AuthenticateUserUsecase(db *sql.DB, token string) (model.User, error) {
+func (s *userUsecase) AuthenticateUserUsecase(ctx context.Context, token string) (model.User, error) {
 	if token == "" {
 		return model.User{}, model.ErrUnauthorized
 	}
 	tokenHash := sha256.Sum256([]byte(token))
-	user, err := dao.GetUserBySessionHashDAO(db, hex.EncodeToString(tokenHash[:]))
+	user, err := s.repository.FindBySessionHashDAO(ctx, hex.EncodeToString(tokenHash[:]))
 	if err != nil {
 		return model.User{}, err
 	}

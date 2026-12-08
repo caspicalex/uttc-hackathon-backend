@@ -1,6 +1,7 @@
 package dao
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -28,13 +29,28 @@ const messageColumns = `
 	m.id, m.sender_id, sender.username, m.content, m.created_at,
 	m.conversation_id, m.item_id, m.receiver_id`
 
+type MessageRepository interface {
+	CreateOrGetConversationDAO(context.Context, string, string, string) (model.Conversation, bool, error)
+	FindConversationDAO(context.Context, string, string, string) (model.Conversation, error)
+	ListConversationsDAO(context.Context, string) ([]model.Conversation, error)
+	ListMessagesDAO(context.Context, string) ([]model.Message, error)
+	CreateMessageDAO(context.Context, model.Message) error
+}
 
-func CreateOrGetConversationDAO(
-	db *sql.DB,
+type messageDAO struct {
+	db *sql.DB
+}
+
+func NewMessageRepository(db *sql.DB) MessageRepository {
+	return &messageDAO{db: db}
+}
+
+func (r *messageDAO) CreateOrGetConversationDAO(
+	ctx context.Context,
 	conversationID, itemID, buyerID string,
 ) (model.Conversation, bool, error) {
 	var sellerID string
-	if err := db.QueryRow(
+	if err := r.db.QueryRowContext(ctx,
 		`SELECT seller_id FROM items WHERE id = ?`,
 		itemID,
 	).Scan(&sellerID); errors.Is(err, sql.ErrNoRows) {
@@ -46,7 +62,7 @@ func CreateOrGetConversationDAO(
 		return model.Conversation{}, false, model.ErrInvalid
 	}
 
-	result, err := db.Exec(
+	result, err := r.db.ExecContext(ctx,
 		`INSERT INTO conversations (id, item_id, buyer_id, seller_id)
 		VALUES (?, ?, ?, ?)
 		ON DUPLICATE KEY UPDATE item_id = VALUES(item_id)`,
@@ -60,14 +76,14 @@ func CreateOrGetConversationDAO(
 		return model.Conversation{}, false, fmt.Errorf("check conversation insert: %w", err)
 	}
 
-	thread, err := GetConversationDAO(db, "", itemID, buyerID)
+	thread, err := r.FindConversationDAO(ctx, "", itemID, buyerID)
 	if err != nil {
 		return model.Conversation{}, false, err
 	}
 	return thread, created == 1, nil
 }
 
-func GetConversationDAO(db *sql.DB, conversationID, itemID, buyerID string) (model.Conversation, error) {
+func (r *messageDAO) FindConversationDAO(ctx context.Context, conversationID, itemID, buyerID string) (model.Conversation, error) {
 	query := `SELECT c.id, c.item_id, c.buyer_id, buyer.username, c.seller_id, seller.username
 		FROM conversations c
 		JOIN users buyer ON buyer.id = c.buyer_id
@@ -81,7 +97,7 @@ func GetConversationDAO(db *sql.DB, conversationID, itemID, buyerID string) (mod
 		args = append(args, itemID, buyerID)
 	}
 	var thread model.Conversation
-	err := db.QueryRow(query, args...).Scan(
+	err := r.db.QueryRowContext(ctx, query, args...).Scan(
 		&thread.ID, &thread.ProductID, &thread.BuyerID, &thread.BuyerUsername, &thread.SellerID, &thread.SellerUsername,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -94,10 +110,10 @@ func GetConversationDAO(db *sql.DB, conversationID, itemID, buyerID string) (mod
 	return thread, nil
 }
 
-func ListConversationsDAO(db *sql.DB, userID string) ([]model.Conversation, error) {
-	rows, err := db.Query(
-		`SELECT ` + conversationColumns + ` FROM conversations c` +
-		conversationJoins + ` WHERE c.buyer_id = ? OR c.seller_id = ?
+func (r *messageDAO) ListConversationsDAO(ctx context.Context, userID string) ([]model.Conversation, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT `+conversationColumns+` FROM conversations c`+
+			conversationJoins+` WHERE c.buyer_id = ? OR c.seller_id = ?
 		ORDER BY c.created_at DESC`,
 		userID, userID,
 	)
@@ -135,9 +151,9 @@ func ListConversationsDAO(db *sql.DB, userID string) ([]model.Conversation, erro
 	return threads, nil
 }
 
-func ListMessagesDAO(db *sql.DB, conversationID string) ([]model.Message, error) {
-	rows, err := db.Query(
-		`SELECT ` + messageColumns + ` FROM messages m
+func (r *messageDAO) ListMessagesDAO(ctx context.Context, conversationID string) ([]model.Message, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT `+messageColumns+` FROM messages m
 		JOIN users sender ON sender.id = m.sender_id
 		WHERE m.conversation_id = ?
 		ORDER BY m.created_at ASC`,
@@ -164,8 +180,8 @@ func ListMessagesDAO(db *sql.DB, conversationID string) ([]model.Message, error)
 	return messages, nil
 }
 
-func CreateMessageDAO(db *sql.DB, message model.Message) error {
-	_, err := db.Exec(
+func (r *messageDAO) CreateMessageDAO(ctx context.Context, message model.Message) error {
+	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO messages
 		(id, conversation_id, item_id, sender_id, receiver_id, content)
 		VALUES (?, ?, ?, ?, ?, ?)`,
@@ -177,8 +193,8 @@ func CreateMessageDAO(db *sql.DB, message model.Message) error {
 	return nil
 }
 
-func ensureConversationTx(tx *sql.Tx, conversationID, itemID, buyerID, sellerID string) error {
-	_, err := tx.Exec(
+func ensureConversationTx(ctx context.Context, tx *sql.Tx, conversationID, itemID, buyerID, sellerID string) error {
+	_, err := tx.ExecContext(ctx,
 		`INSERT INTO conversations (id, item_id, buyer_id, seller_id)
 		VALUES (?, ?, ?, ?)
 		ON DUPLICATE KEY UPDATE item_id = VALUES(item_id)`,

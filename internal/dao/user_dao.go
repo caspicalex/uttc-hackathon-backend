@@ -1,6 +1,7 @@
 package dao
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -10,8 +11,23 @@ import (
 	"uttc/hackathon/internal/model"
 )
 
-func RegisterUserDAO(db *sql.DB, user model.User) error {
-	_, err := db.Exec(
+type UserRepository interface {
+	RegisterDAO(context.Context, model.User) error
+	FindByEmailDAO(context.Context, string) (model.User, error)
+	CreateSessionDAO(context.Context, string, string, time.Time) error
+	FindBySessionHashDAO(context.Context, string) (model.User, error)
+}
+
+type userDAO struct {
+	db *sql.DB
+}
+
+func NewUserRepository(db *sql.DB) UserRepository {
+	return &userDAO{db: db}
+}
+
+func (r *userDAO) RegisterDAO(ctx context.Context, user model.User) error {
+	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO users (id, email, password_hash, username)
 		VALUES (?, ?, ?, ?)`,
 		user.ID, user.Email, string(user.PasswordHash), user.Username,
@@ -26,9 +42,9 @@ func RegisterUserDAO(db *sql.DB, user model.User) error {
 	return nil
 }
 
-func GetUserByEmailDAO(db *sql.DB, email string) (model.User, error) {
+func (r *userDAO) FindByEmailDAO(ctx context.Context, email string) (model.User, error) {
 	var user model.User
-	err := db.QueryRow(
+	err := r.db.QueryRowContext(ctx,
 		`SELECT id, email, password_hash, username FROM users WHERE email = ?`,
 		email,
 	).Scan(&user.ID, &user.Email, &user.PasswordHash, &user.Username)
@@ -41,8 +57,8 @@ func GetUserByEmailDAO(db *sql.DB, email string) (model.User, error) {
 	return user, nil
 }
 
-func CreateSessionDAO(db *sql.DB, tokenHash, userID string, expiresAt time.Time) error {
-	_, err := db.Exec(
+func (r *userDAO) CreateSessionDAO(ctx context.Context, tokenHash, userID string, expiresAt time.Time) error {
+	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO sessions (token_hash, user_id, expires_at)
 		VALUES (?, ?, ?)`,
 		tokenHash, userID, expiresAt.UTC(),
@@ -53,9 +69,9 @@ func CreateSessionDAO(db *sql.DB, tokenHash, userID string, expiresAt time.Time)
 	return nil
 }
 
-func GetUserBySessionHashDAO(db *sql.DB, tokenHash string) (model.User, error) {
+func (r *userDAO) FindBySessionHashDAO(ctx context.Context, tokenHash string) (model.User, error) {
 	var user model.User
-	err := db.QueryRow(
+	err := r.db.QueryRowContext(ctx,
 		`SELECT u.id, u.email, u.username FROM sessions s
 		JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = ? AND s.expires_at > UTC_TIMESTAMP()`,
