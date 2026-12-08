@@ -1,8 +1,8 @@
 package config
 
 import (
-	"os"
 	"fmt"
+	"os"
 )
 
 type Config struct {
@@ -17,11 +17,14 @@ type Config struct {
 }
 
 func Load() Config {
-	httpPort := os.Getenv("PORT")
-	if httpPort == "" {
-		httpPort = "8080"
+	address := os.Getenv("HTTP_ADDR")
+	if address == "" {
+		httpPort := os.Getenv("PORT")
+		if httpPort == "" {
+			httpPort = "8080"
+		}
+		address = ":" + httpPort
 	}
-	address := ":" + httpPort
 
 	origin := os.Getenv("FRONTEND_ORIGIN")
 	if origin == "" {

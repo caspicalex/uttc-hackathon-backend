@@ -16,17 +16,27 @@ import (
 )
 
 func main() {
+	log.Println("[START] main")
 	cfg := config.Load()
+	log.Printf("[CONFIG] HTTPAddress=%s", cfg.HTTPAddress)
+
 	startupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	log.Println("[DB] Opening MySQL...")
 	db, err := database.OpenMySQL(startupCtx, cfg)
 	cancel()
 	if err != nil {
-		log.Fatal(err)
+		log.Fatalf("[DB] OpenMySQL failed: %v", err)
 	}
+	log.Println("[DB] MySQL connected")
 	defer db.Close()
+
+	log.Println("[SERVER] Creating handler...")
+	handler := internalserver.NewHandler(db, cfg.FrontendOrigin)
+	log.Println("[SERVER] Handler created")
+
 	server := &http.Server{
 		Addr:              cfg.HTTPAddress,
-		Handler:           internalserver.NewHandler(db, cfg.FrontendOrigin),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -35,20 +45,20 @@ func main() {
 
 	serverErrors := make(chan error, 1)
 	go func() {
-		log.Printf("API listening on %s", server.Addr)
+		log.Printf("[SERVER] Starting ListenAndServe on %s", server.Addr)
 		serverErrors <- server.ListenAndServe()
 	}()
 
 	select {
 	case err := <-serverErrors:
 		if !errors.Is(err, http.ErrServerClosed) {
-			log.Fatal(err)
+			log.Fatalf("[SERVER] ListenAndServe failed: %v", err)
 		}
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdownCtx); err != nil {
-			log.Printf("graceful shutdown failed: %v", err)
+			log.Printf("[SERVER] graceful shutdown failed: %v", err)
 		}
 	}
 }
