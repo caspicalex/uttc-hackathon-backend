@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/oklog/ulid/v2"
 	"uttc/hackathon/internal/dao"
@@ -47,11 +48,11 @@ func (s *productUsecase) CreateProductUsecase(ctx context.Context, item model.Pr
 	item.Title = strings.TrimSpace(item.Title)
 	item.Description = strings.TrimSpace(item.Description)
 	item.Category = strings.TrimSpace(item.Category)
-	if item.Title == "" || len(item.Title) > 255 ||
-		item.Description == "" || len(item.Description) > 2000 ||
-		item.Category == "" || len(item.Category) > 100 ||
+	if item.Title == "" || utf8.RuneCountInString(item.Title) > 255 ||
+		item.Description == "" || utf8.RuneCountInString(item.Description) > 2000 ||
+		item.Category == "" || utf8.RuneCountInString(item.Category) > 100 ||
 		(item.SoldStatus != "" && !item.SoldStatus.Validate()) ||
-		len(item.Quality) > 30 || len(item.ImagePath) > 2048 || item.Price <= 0 ||
+		utf8.RuneCountInString(item.Quality) > 30 || utf8.RuneCountInString(item.ImagePath) > 2048 || item.Price <= 0 ||
 		(item.LengthMM != nil && *item.LengthMM <= 0) ||
 		(item.WidthMM != nil && *item.WidthMM <= 0) {
 		return model.Product{}, model.ErrInvalid

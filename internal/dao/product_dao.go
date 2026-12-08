@@ -39,7 +39,7 @@ func scanProduct(row rowScanner) (model.Product, error) {
 }
 
 const productColumns = `
-	i.id, i.title, i.price, i.details, i.category, i.quality, i.sold_status,
+	i.id, i.title, i.details, i.price, i.category, i.quality, i.sold_status,
 	i.seller_id, seller.username,
 	COALESCE((SELECT image_path FROM item_images
 	WHERE item_id = i.id ORDER BY display_order, created_at LIMIT 1), ''),
