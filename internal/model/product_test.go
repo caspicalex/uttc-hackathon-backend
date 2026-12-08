@@ -11,7 +11,7 @@ func TestProductJSONUsesSchemaAlignedFields(t *testing.T) {
 	if err := json.Unmarshal([]byte(input), &item); err != nil {
 		t.Fatal(err)
 	}
-	if item.Quality != "good" || item.SoldStatus != "available" || item.ImagePath != "./images/item.jpg" {
+	if item.Quality != "good" || item.SoldStatus != ItemStatusAvailable || item.ImagePath != "./images/item.jpg" {
 		t.Fatalf("decoded product = %+v", item)
 	}
 
@@ -31,6 +31,25 @@ func TestProductJSONUsesSchemaAlignedFields(t *testing.T) {
 	for _, oldField := range []string{"condition", "status", "imageUrl"} {
 		if _, ok := fields[oldField]; ok {
 			t.Errorf("marshaled product unexpectedly contains %q", oldField)
+		}
+	}
+}
+
+func TestItemStatusValid(t *testing.T) {
+	tests := []struct {
+		status ItemStatus
+		valid  bool
+	}{
+		{status: ItemStatusAvailable, valid: true},
+		{status: ItemStatusInTransaction, valid: true},
+		{status: ItemStatusSold, valid: true},
+		{status: ItemStatusPaused, valid: true},
+		{status: ItemStatus("unknown"), valid: false},
+	}
+
+	for _, tt := range tests {
+		if got := tt.status.Validate(); got != tt.valid {
+			t.Errorf("%q.Validate() = %t, want %t", tt.status, got, tt.valid)
 		}
 	}
 }

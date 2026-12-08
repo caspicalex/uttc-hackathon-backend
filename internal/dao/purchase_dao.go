@@ -1,6 +1,7 @@
 package dao
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -8,17 +9,29 @@ import (
 	"uttc/hackathon/internal/model"
 )
 
-func PurchaseProductDAO(
-	db *sql.DB,
+type PurchaseRepository interface {
+	PurchaseDAO(context.Context, string, string, string, string) (model.Product, error)
+}
+
+type purchaseDAO struct {
+	db *sql.DB
+}
+
+func NewPurchaseRepository(db *sql.DB) PurchaseRepository {
+	return &purchaseDAO{db: db}
+}
+
+func (r *purchaseDAO) PurchaseDAO(
+	ctx context.Context,
 	purchaseID, conversationID, productID, buyerID string,
 ) (model.Product, error) {
-	tx, err := db.Begin()
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return model.Product{}, fmt.Errorf("begin purchase: %w", err)
 	}
 	defer tx.Rollback()
 
-	item, err := scanProduct(tx.QueryRow(
+	item, err := scanProduct(tx.QueryRowContext(ctx,
 		`SELECT `+productColumns+productJoins+` WHERE i.id = ? FOR UPDATE`,
 		productID,
 	))
@@ -28,16 +41,16 @@ func PurchaseProductDAO(
 	if err != nil {
 		return model.Product{}, fmt.Errorf("lock product for purchase: %w", err)
 	}
-	if item.SoldStatus != "available" {
+	if item.SoldStatus != model.ItemStatusAvailable {
 		return model.Product{}, model.ErrConflict
 	}
 	if item.SellerID == buyerID {
 		return model.Product{}, model.ErrInvalid
 	}
 
-	result, err := tx.Exec(
-		`UPDATE items SET sold_status = 'sold' WHERE id = ? AND sold_status = 'available'`,
-		productID,
+	result, err := tx.ExecContext(ctx,
+		`UPDATE items SET sold_status = ? WHERE id = ? AND sold_status = ?`,
+		string(model.ItemStatusSold), productID, string(model.ItemStatusAvailable),
 	)
 	if err != nil {
 		return model.Product{}, fmt.Errorf("mark product sold: %w", err)
@@ -49,7 +62,7 @@ func PurchaseProductDAO(
 	if affected != 1 {
 		return model.Product{}, model.ErrConflict
 	}
-	_, err = tx.Exec(
+	_, err = tx.ExecContext(ctx,
 		`INSERT INTO purchases (id, buyer_id, item_id, purchase_price)
 		VALUES (?, ?, ?, ?)`,
 		purchaseID, buyerID, productID, item.Price,
@@ -57,14 +70,14 @@ func PurchaseProductDAO(
 	if err != nil {
 		return model.Product{}, fmt.Errorf("insert purchase: %w", err)
 	}
-	if err := ensureConversationTx(tx, conversationID, item.ID, buyerID, item.SellerID); err != nil {
+	if err := ensureConversationTx(ctx, tx, conversationID, item.ID, buyerID, item.SellerID); err != nil {
 		return model.Product{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return model.Product{}, fmt.Errorf("commit purchase: %w", err)
 	}
 
-	item.SoldStatus = "sold"
+	item.SoldStatus = model.ItemStatusSold
 	item.BuyerID = buyerID
 	return item, nil
 }

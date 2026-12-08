@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"uttc/hackathon/internal/config"
-	"uttc/hackathon/internal/controller"
 	database "uttc/hackathon/internal/db"
+	internalserver "uttc/hackathon/internal/server"
 )
 
 func main() {
@@ -24,10 +24,9 @@ func main() {
 		log.Fatal(err)
 	}
 	defer db.Close()
-
 	server := &http.Server{
 		Addr:              cfg.HTTPAddress,
-		Handler:           controller.Handler(db, cfg.FrontendOrigin),
+		Handler:           internalserver.NewHandler(db, cfg.FrontendOrigin),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
