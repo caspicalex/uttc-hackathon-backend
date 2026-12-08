@@ -7,4 +7,4 @@ gcloud run deploy uttc-backend \
   --region $GOOGLE_CLOUD_LOCATION \
   --allow-unauthenticated \
   --add-cloudsql-instances $MYSQL_SOCKET \
-  --env-vars-file .env.prod.yaml
+  --env-vars-file env.prod.yaml
