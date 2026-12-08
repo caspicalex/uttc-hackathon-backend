@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/oklog/ulid/v2"
 	"uttc/hackathon/internal/dao"
@@ -50,7 +51,7 @@ func (s *messageUsecase) ListMessagesUsecase(ctx context.Context, conversationID
 
 func (s *messageUsecase) SendMessageUsecase(ctx context.Context, conversationID, senderID, text string) (model.Message, error) {
 	text = strings.TrimSpace(text)
-	if text == "" || len(text) > 2000 {
+	if text == "" || utf8.RuneCountInString(text) > 2000 {
 		return model.Message{}, model.ErrInvalid
 	}
 	thread, err := s.repository.FindConversationDAO(ctx, conversationID, "", "")

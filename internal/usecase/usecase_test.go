@@ -3,10 +3,65 @@ package usecase
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"uttc/hackathon/internal/model"
 )
+
+type testProductRepository struct {
+	created bool
+}
+
+func (r *testProductRepository) CreateDAO(context.Context, model.Product) error {
+	r.created = true
+	return nil
+}
+
+func (*testProductRepository) ListDAO(context.Context) ([]model.Product, error) {
+	return nil, nil
+}
+
+func (*testProductRepository) FindByIDDAO(context.Context, string) (model.Product, error) {
+	return model.Product{}, nil
+}
+
+func (*testProductRepository) ListBySellerDAO(context.Context, string) ([]model.Product, error) {
+	return nil, nil
+}
+
+func (*testProductRepository) ListPurchasesByBuyerDAO(context.Context, string) ([]model.Product, error) {
+	return nil, nil
+}
+
+type testMessageRepository struct {
+	created bool
+}
+
+func (*testMessageRepository) CreateOrGetConversationDAO(context.Context, string, string, string) (model.Conversation, bool, error) {
+	return model.Conversation{}, false, nil
+}
+
+func (*testMessageRepository) FindConversationDAO(context.Context, string, string, string) (model.Conversation, error) {
+	return model.Conversation{
+		ID: "conversation", ProductID: "product",
+		BuyerID: "sender", BuyerUsername: "buyer",
+		SellerID: "seller", SellerUsername: "seller",
+	}, nil
+}
+
+func (*testMessageRepository) ListConversationsDAO(context.Context, string) ([]model.Conversation, error) {
+	return nil, nil
+}
+
+func (*testMessageRepository) ListMessagesDAO(context.Context, string) ([]model.Message, error) {
+	return nil, nil
+}
+
+func (r *testMessageRepository) CreateMessageDAO(context.Context, model.Message) error {
+	r.created = true
+	return nil
+}
 
 func TestRegisterUserRejectsInvalidInputBeforeDatabaseAccess(t *testing.T) {
 	_, err := NewUserService(nil).RegisterUserUsecase(context.Background(), model.User{})
@@ -40,5 +95,35 @@ func TestCreateProductRejectsUnknownStatusBeforeDatabaseAccess(t *testing.T) {
 	_, err := NewProductService(nil).CreateProductUsecase(context.Background(), item)
 	if !errors.Is(err, model.ErrInvalid) {
 		t.Fatalf("CreateProductUsecase error = %v, want %v", err, model.ErrInvalid)
+	}
+}
+
+func TestCreateProductCountsUnicodeCharacters(t *testing.T) {
+	repository := &testProductRepository{}
+	item := model.Product{
+		Title:       strings.Repeat("品", 100),
+		Description: strings.Repeat("説", 1000),
+		Price:       100,
+		Category:    "インテリア",
+		Quality:     "目立った傷や汚れなし",
+	}
+
+	if _, err := NewProductService(repository).CreateProductUsecase(context.Background(), item); err != nil {
+		t.Fatalf("CreateProductUsecase rejected valid Japanese text: %v", err)
+	}
+	if !repository.created {
+		t.Fatal("CreateDAO was not called")
+	}
+}
+
+func TestSendMessageCountsUnicodeCharacters(t *testing.T) {
+	repository := &testMessageRepository{}
+	text := strings.Repeat("日", 1000)
+
+	if _, err := NewMessageService(repository).SendMessageUsecase(context.Background(), "conversation", "sender", text); err != nil {
+		t.Fatalf("SendMessageUsecase rejected a message within the character limit: %v", err)
+	}
+	if !repository.created {
+		t.Fatal("CreateMessageDAO was not called")
 	}
 }
