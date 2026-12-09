@@ -9,6 +9,7 @@ bin/
 *.out
 
 # Environment variables
+env*
 .env
 .env.*
 !.env.example
