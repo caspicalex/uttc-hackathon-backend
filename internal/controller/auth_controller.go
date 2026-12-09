@@ -3,6 +3,7 @@ package controller
 import (
 	"net/http"
 
+	"uttc/hackathon/internal/middleware"
 	"uttc/hackathon/internal/model"
 	"uttc/hackathon/internal/usecase"
 )
@@ -58,4 +59,54 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"token": token, "user": user.Public()})
+}
+
+func (h *UserHandler) UpdateAvatar(w http.ResponseWriter, r *http.Request) {
+	user, ok := middleware.UserFromContext(r.Context())
+	if !ok {
+		writeServiceError(w, model.ErrUnauthorized)
+		return
+	}
+	var input struct {
+		AvatarData string `json:"avatarData"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	if err := h.userService.UpdateAvatarUsecase(r.Context(), user.ID, input.AvatarData); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"avatarData": input.AvatarData})
+}
+
+func (h *UserHandler) GetShippingAddress(w http.ResponseWriter, r *http.Request) {
+	user, ok := middleware.UserFromContext(r.Context())
+	if !ok {
+		writeServiceError(w, model.ErrUnauthorized)
+		return
+	}
+	address, err := h.userService.GetShippingAddressUsecase(r.Context(), user.ID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, address)
+}
+
+func (h *UserHandler) SaveShippingAddress(w http.ResponseWriter, r *http.Request) {
+	user, ok := middleware.UserFromContext(r.Context())
+	if !ok {
+		writeServiceError(w, model.ErrUnauthorized)
+		return
+	}
+	var address model.ShippingAddress
+	if !decodeJSON(w, r, &address) {
+		return
+	}
+	if err := h.userService.SaveShippingAddressUsecase(r.Context(), user.ID, address); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, address)
 }

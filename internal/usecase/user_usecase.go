@@ -21,6 +21,9 @@ type UserService interface {
 	LoginUserUsecase(context.Context, string, string) (model.User, error)
 	CreateSessionUsecase(context.Context, string) (string, error)
 	AuthenticateUserUsecase(context.Context, string) (model.User, error)
+	UpdateAvatarUsecase(context.Context, string, string) error
+	GetShippingAddressUsecase(context.Context, string) (model.ShippingAddress, error)
+	SaveShippingAddressUsecase(context.Context, string, model.ShippingAddress) error
 }
 
 type userUsecase struct {
@@ -35,7 +38,7 @@ func (s *userUsecase) RegisterUserUsecase(ctx context.Context, user model.User) 
 	user.Username = strings.TrimSpace(user.Username)
 	user.Email = strings.ToLower(strings.TrimSpace(user.Email))
 	for _, field := range []string{"username", "email", "password"} {
-		if err := user.Validate(field); err != nil {
+		if err := user.ValidateUserData(field); err != nil {
 			return "", fmt.Errorf("%w: %s", model.ErrInvalid, err)
 		}
 	}
@@ -90,4 +93,39 @@ func (s *userUsecase) AuthenticateUserUsecase(ctx context.Context, token string)
 		return model.User{}, err
 	}
 	return user.Public(), nil
+}
+
+func (s *userUsecase) UpdateAvatarUsecase(ctx context.Context, userID, avatarData string) error {
+	if err := model.ValidateAvatarData(avatarData); err != nil {
+		return fmt.Errorf("%w: %s", model.ErrInvalid, err)
+	}
+	if err := s.repository.UpdateAvatarDAO(ctx, userID, avatarData); err != nil {
+		return fmt.Errorf("update user avatar: %w", err)
+	}
+	return nil
+}
+
+func (s *userUsecase) GetShippingAddressUsecase(ctx context.Context, userID string) (model.ShippingAddress, error) {
+	address, err := s.repository.GetShippingAddressDAO(ctx, userID)
+	if err != nil {
+		return model.ShippingAddress{}, fmt.Errorf("get shipping address: %w", err)
+	}
+	return address, nil
+}
+
+func (s *userUsecase) SaveShippingAddressUsecase(ctx context.Context, userID string, address model.ShippingAddress) error {
+	address.RecipientName = strings.TrimSpace(address.RecipientName)
+	address.PostalCode = strings.TrimSpace(address.PostalCode)
+	address.Prefecture = strings.TrimSpace(address.Prefecture)
+	address.City = strings.TrimSpace(address.City)
+	address.AddressLine1 = strings.TrimSpace(address.AddressLine1)
+	address.AddressLine2 = strings.TrimSpace(address.AddressLine2)
+	address.PhoneNumber = strings.TrimSpace(address.PhoneNumber)
+	if err := address.Validate(); err != nil {
+		return fmt.Errorf("%w: %s", model.ErrInvalid, err)
+	}
+	if err := s.repository.SaveShippingAddressDAO(ctx, userID, address); err != nil {
+		return fmt.Errorf("save shipping address: %w", err)
+	}
+	return nil
 }
