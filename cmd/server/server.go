@@ -51,6 +51,7 @@ func NewHandler(db *sql.DB, frontendOrigin string) http.Handler {
 	mux.Handle("POST /api/ai/description", withAuth(aiHandler.GenerateDescription))
 	mux.Handle("POST /api/ai/listing-chat", withAuth(aiHandler.ListingChat))
 	mux.Handle("POST /api/ai/moderate-product", withAuth(aiHandler.ModerateProduct))
+	mux.HandleFunc("POST /api/chat", aiHandler.SiteChat)
 	return middleware.CORS(mux, frontendOrigin)
 }
 

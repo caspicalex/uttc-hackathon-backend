@@ -14,6 +14,7 @@ type AIService interface {
 	GenerateDescriptionUsecase(context.Context, string, string, string, ai.DescriptionOptions) (string, error)
 	GenerateListingChatUsecase(context.Context, string, string, string, string, []ai.ChatMessage, string) (string, error)
 	ModerateProductUsecase(context.Context, string, string, []ai.Image) (ai.ModerationResult, error)
+	GenerateSiteChatUsecase(context.Context, []ai.ChatMessage, string) (ai.SiteChatReply, error)
 }
 
 type aiUsecase struct{}
@@ -108,4 +109,27 @@ func (s *aiUsecase) ModerateProductUsecase(
 		return ai.ModerationResult{}, fmt.Errorf("%w: %w", model.ErrUpstream, err)
 	}
 	return result, nil
+}
+
+func (s *aiUsecase) GenerateSiteChatUsecase(
+	ctx context.Context,
+	history []ai.ChatMessage,
+	message string,
+) (ai.SiteChatReply, error) {
+	message = strings.TrimSpace(message)
+	if message == "" || utf8.RuneCountInString(message) > 1000 || len(history) > 10 {
+		return ai.SiteChatReply{}, model.ErrInvalid
+	}
+	for index := range history {
+		history[index].Content = strings.TrimSpace(history[index].Content)
+		if (history[index].Role != "user" && history[index].Role != "assistant") ||
+			history[index].Content == "" || utf8.RuneCountInString(history[index].Content) > 1000 {
+			return ai.SiteChatReply{}, model.ErrInvalid
+		}
+	}
+	reply, err := ai.NewVertexGenerator().GenerateSiteChat(ctx, history, message)
+	if err != nil {
+		return ai.SiteChatReply{}, fmt.Errorf("%w: %w", model.ErrUpstream, err)
+	}
+	return reply, nil
 }

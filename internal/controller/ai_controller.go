@@ -89,3 +89,19 @@ func (h *AIHandler) ModerateProduct(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, result)
 }
+
+func (h *AIHandler) SiteChat(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		History []ai.ChatMessage `json:"history"`
+		Message string           `json:"message"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	reply, err := h.aiService.GenerateSiteChatUsecase(r.Context(), input.History, input.Message)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, reply)
+}

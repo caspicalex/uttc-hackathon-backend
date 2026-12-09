@@ -44,6 +44,13 @@ func (s *testAIService) ModerateProductUsecase(_ context.Context, title, descrip
 	return ai.ModerationResult{IsAppropriate: true, ViolationCategory: "なし", Confidence: 0.99}, nil
 }
 
+func (*testAIService) GenerateSiteChatUsecase(context.Context, []ai.ChatMessage, string) (ai.SiteChatReply, error) {
+	return ai.SiteChatReply{
+		Reply:  "出品ページから出品できます。",
+		Action: &ai.SiteChatAction{Label: "出品ページを開く", Path: "/sell"},
+	}, nil
+}
+
 func TestImageUploadValidatesAndStoresImage(t *testing.T) {
 	body, contentType := imageMultipart(t, false)
 	request := httptest.NewRequest(http.MethodPost, "/api/uploads/images", body)

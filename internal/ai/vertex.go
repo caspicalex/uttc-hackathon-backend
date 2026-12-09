@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
+	"uttc/hackathon/docs"
 )
 
 type VertexGenerator struct {
@@ -44,6 +45,33 @@ type ModerationResult struct {
 	ViolationCategory string  `json:"violation_category"`
 	Reason            string  `json:"reason"`
 	Confidence        float64 `json:"confidence"`
+}
+
+type SiteChatAction struct {
+	Label string `json:"label"`
+	Path  string `json:"path"`
+}
+
+type SiteChatReply struct {
+	Reply  string          `json:"reply"`
+	Action *SiteChatAction `json:"action,omitempty"`
+}
+
+var allowedSiteChatPaths = map[string]struct{}{
+	"/browse":               {},
+	"/sell":                 {},
+	"/messages":             {},
+	"/profile":              {},
+	"/profile/favorites":    {},
+	"/profile/listings":     {},
+	"/profile/transactions": {},
+	"/profile/history":      {},
+	"/profile/profile":      {},
+	"/profile/address":      {},
+	"/profile/payment":      {},
+	"/profile/settings":     {},
+	"/login":                {},
+	"/register":             {},
 }
 
 func GenerateDescription(ctx context.Context, title, category, quality string) (string, error) {
@@ -130,11 +158,12 @@ func (g *VertexGenerator) ModerateProduct(
 明確な根拠がない場合は適切と判定し、画像だけから真贋を断定しないでください。
 次のJSONだけを返してください: {"is_appropriate":boolean,"violation_category":string,"reason":string,"confidence":number}
 適切な場合は violation_category を "なし"、reason を空文字にしてください。
+不適切な場合の reason は「〜の出品は禁止されています。」「〜に該当する可能性があります。」のように、「〜ため。」や体言止めで終わらせず、ユーザー向けの丁寧な完全文（です・ます調）で1文で書いてください。
 商品名: %q
 商品説明: %q`,
 		title, description,
 	)
-	text, blocked, err := g.generateTextWithStatus(ctx, prompt, images, "application/json")
+	text, blocked, err := g.generateTextWithStatus(ctx, "", prompt, images, "application/json")
 	if err != nil {
 		return ModerationResult{}, err
 	}
@@ -162,13 +191,78 @@ func (g *VertexGenerator) ModerateProduct(
 	return result, nil
 }
 
+func (g *VertexGenerator) GenerateSiteChat(
+	ctx context.Context,
+	history []ChatMessage,
+	message string,
+) (SiteChatReply, error) {
+	conversation, err := json.Marshal(history)
+	if err != nil {
+		return SiteChatReply{}, fmt.Errorf("encode site chat history: %w", err)
+	}
+	systemInstruction := fmt.Sprintf(`あなたはフリマアプリ「nook」の案内アシスタントです。
+以下のサイトガイドのみを根拠に、一般ユーザーにわかりやすく丁寧に日本語で回答してください。
+- ソースコード・API・データベースなどの内部仕様や開発者向けの専門用語は絶対に使わないこと
+- ガイドに記載がない機能や未対応の機能については「現在対応していません」と正直に答えること
+- 回答は簡潔（2〜4文程度）にまとめること
+- 関連するページがある場合は action に遷移先を含め、不要な場合は action を null にすること
+- action.path に指定できる値は次のいずれかのみ: /browse, /sell, /messages, /profile, /profile/favorites, /profile/listings, /profile/transactions, /profile/history, /profile/profile, /profile/address, /profile/payment, /profile/settings, /login, /register
+- 出力は必ず次のJSON形式のみ返すこと: {"reply":"回答テキスト","action":{"label":"ボタンラベル","path":"/sell"}} または {"reply":"回答テキスト","action":null}
+
+【サイトガイド】
+%s`, docs.SiteGuide)
+
+	prompt := fmt.Sprintf(
+		"これまでの会話（JSON）: %s\n今回の質問: %q",
+		conversation,
+		message,
+	)
+
+	text, blocked, err := g.generateTextWithStatus(ctx, systemInstruction, prompt, nil, "application/json")
+	if err != nil {
+		return SiteChatReply{}, err
+	}
+	if blocked {
+		return SiteChatReply{
+			Reply: "申し訳ありませんが、その内容にはお答えできません。nookの使い方や機能についてご質問ください。",
+		}, nil
+	}
+
+	return parseSiteChatReply(text)
+}
+
+func parseSiteChatReply(raw string) (SiteChatReply, error) {
+	cleaned := strings.TrimSpace(raw)
+	cleaned = strings.TrimPrefix(cleaned, "```json")
+	cleaned = strings.TrimPrefix(cleaned, "```")
+	cleaned = strings.TrimSuffix(cleaned, "```")
+	cleaned = strings.TrimSpace(cleaned)
+
+	var result SiteChatReply
+	if err := json.Unmarshal([]byte(cleaned), &result); err != nil {
+		return SiteChatReply{}, fmt.Errorf("decode site chat reply: %w", err)
+	}
+	result.Reply = strings.TrimSpace(result.Reply)
+	if result.Reply == "" {
+		return SiteChatReply{}, errors.New("Vertex AI returned empty site chat reply")
+	}
+	if result.Action != nil {
+		result.Action.Label = strings.TrimSpace(result.Action.Label)
+		result.Action.Path = strings.TrimSpace(result.Action.Path)
+		if _, ok := allowedSiteChatPaths[result.Action.Path]; !ok || result.Action.Label == "" {
+			result.Action = nil
+		}
+	}
+	return result, nil
+}
+
 func (g *VertexGenerator) generateText(
 	ctx context.Context,
 	prompt string,
 	images []Image,
 	responseMIMEType string,
 ) (string, error) {
-	text, blocked, err := g.generateTextWithStatus(ctx, prompt, images, responseMIMEType)
+	text, blocked, err := g.generateTextWithStatus(ctx, "", prompt, images, responseMIMEType)
 	if err != nil {
 		return "", err
 	}
@@ -180,6 +274,7 @@ func (g *VertexGenerator) generateText(
 
 func (g *VertexGenerator) generateTextWithStatus(
 	ctx context.Context,
+	systemInstruction string,
 	prompt string,
 	images []Image,
 	responseMIMEType string,
@@ -217,6 +312,11 @@ func (g *VertexGenerator) generateTextWithStatus(
 		"contents": []any{
 			map[string]any{"role": "user", "parts": parts},
 		},
+	}
+	if strings.TrimSpace(systemInstruction) != "" {
+		payload["systemInstruction"] = map[string]any{
+			"parts": []any{map[string]string{"text": systemInstruction}},
+		}
 	}
 	if responseMIMEType != "" {
 		payload["generationConfig"] = map[string]string{"responseMimeType": responseMIMEType}
