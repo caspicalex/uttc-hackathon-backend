@@ -24,6 +24,55 @@ func TestCORSAllowsConfiguredOrigin(t *testing.T) {
 	}
 }
 
+func TestCORSAllowsProjectVercelDeployments(t *testing.T) {
+	origins := []string{
+		"https://uttc-hackathon-frontend.vercel.app",
+		"https://uttc-hackathon-frontend-git-hackathon-frontend-caspicalex.vercel.app",
+		"https://uttc-hackathon-frontend-a1b2c3-caspicalex.vercel.app",
+	}
+	for _, origin := range origins {
+		t.Run(origin, func(t *testing.T) {
+			handler := CORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			}), "")
+			request := httptest.NewRequest(http.MethodGet, "/", nil)
+			request.Header.Set("Origin", origin)
+			response := httptest.NewRecorder()
+
+			handler.ServeHTTP(response, request)
+
+			if got := response.Header().Get("Access-Control-Allow-Origin"); got != origin {
+				t.Fatalf("Access-Control-Allow-Origin = %q, want %q", got, origin)
+			}
+		})
+	}
+}
+
+func TestCORSRejectsOriginsOutsideProjectVercelDeployments(t *testing.T) {
+	origins := []string{
+		"https://other-project.vercel.app",
+		"https://uttc-hackathon-frontend.attacker.vercel.app",
+		"http://uttc-hackathon-frontend-git-hackathon-frontend-caspicalex.vercel.app",
+		"https://uttc-hackathon-frontend-git-hackathon-frontend-caspicalex.vercel.app:8443",
+	}
+	for _, origin := range origins {
+		t.Run(origin, func(t *testing.T) {
+			handler := CORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			}), "")
+			request := httptest.NewRequest(http.MethodGet, "/", nil)
+			request.Header.Set("Origin", origin)
+			response := httptest.NewRecorder()
+
+			handler.ServeHTTP(response, request)
+
+			if got := response.Header().Get("Access-Control-Allow-Origin"); got != "" {
+				t.Fatalf("Access-Control-Allow-Origin = %q, want empty", got)
+			}
+		})
+	}
+}
+
 func TestCORSPreflightReturnsNoContent(t *testing.T) {
 	handler := CORS(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Fatal("next handler called for preflight request")

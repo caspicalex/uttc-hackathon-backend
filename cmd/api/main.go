@@ -12,7 +12,7 @@ import (
 
 	"uttc/hackathon/internal/config"
 	database "uttc/hackathon/internal/db"
-	internalserver "uttc/hackathon/internal/server"
+	server "uttc/hackathon/cmd/server"
 )
 
 func main() {
@@ -31,7 +31,7 @@ func main() {
 	defer db.Close()
 
 	log.Println("[SERVER] Creating handler...")
-	handler := internalserver.NewHandler(db, cfg.FrontendOrigin)
+	handler := server.NewHandler(db, cfg.FrontendOrigin)
 	log.Println("[SERVER] Handler created")
 
 	server := &http.Server{
