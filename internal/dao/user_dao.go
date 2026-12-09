@@ -16,6 +16,9 @@ type UserRepository interface {
 	FindByEmailDAO(context.Context, string) (model.User, error)
 	CreateSessionDAO(context.Context, string, string, time.Time) error
 	FindBySessionHashDAO(context.Context, string) (model.User, error)
+	UpdateAvatarDAO(context.Context, string, string) error
+	GetShippingAddressDAO(context.Context, string) (model.ShippingAddress, error)
+	SaveShippingAddressDAO(context.Context, string, model.ShippingAddress) error
 }
 
 type userDAO struct {
@@ -44,15 +47,19 @@ func (r *userDAO) RegisterDAO(ctx context.Context, user model.User) error {
 
 func (r *userDAO) FindByEmailDAO(ctx context.Context, email string) (model.User, error) {
 	var user model.User
+	var avatarData sql.NullString
 	err := r.db.QueryRowContext(ctx,
-		`SELECT id, email, password_hash, username FROM users WHERE email = ?`,
+		`SELECT id, email, password_hash, username, avatar_data FROM users WHERE email = ?`,
 		email,
-	).Scan(&user.ID, &user.Email, &user.PasswordHash, &user.Username)
+	).Scan(&user.ID, &user.Email, &user.PasswordHash, &user.Username, &avatarData)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.User{}, model.ErrNotFound
 	}
 	if err != nil {
 		return model.User{}, fmt.Errorf("select user by email: %w", err)
+	}
+	if avatarData.Valid {
+		user.AvatarData = avatarData.String
 	}
 	return user, nil
 }
@@ -84,4 +91,71 @@ func (r *userDAO) FindBySessionHashDAO(ctx context.Context, tokenHash string) (m
 		return model.User{}, fmt.Errorf("select session user: %w", err)
 	}
 	return user, nil
+}
+
+func (r *userDAO) UpdateAvatarDAO(ctx context.Context, userID, avatarData string) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE users SET avatar_data = NULLIF(?, '') WHERE id = ?`,
+		avatarData, userID,
+	)
+	if err != nil {
+		return fmt.Errorf("update user avatar: %w", err)
+	}
+	return nil
+}
+
+func (r *userDAO) GetShippingAddressDAO(ctx context.Context, userID string) (model.ShippingAddress, error) {
+	var address model.ShippingAddress
+	var addressLine2 sql.NullString
+	err := r.db.QueryRowContext(ctx,
+		`SELECT recipient_name, postal_code, prefecture, city, address_line1, address_line2, phone_number
+		FROM user_addresses WHERE user_id = ?`,
+		userID,
+	).Scan(
+		&address.RecipientName,
+		&address.PostalCode,
+		&address.Prefecture,
+		&address.City,
+		&address.AddressLine1,
+		&addressLine2,
+		&address.PhoneNumber,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.ShippingAddress{}, nil
+	}
+	if err != nil {
+		return model.ShippingAddress{}, fmt.Errorf("select user shipping address: %w", err)
+	}
+	if addressLine2.Valid {
+		address.AddressLine2 = addressLine2.String
+	}
+	return address, nil
+}
+
+func (r *userDAO) SaveShippingAddressDAO(ctx context.Context, userID string, address model.ShippingAddress) error {
+	_, err := r.db.ExecContext(ctx,
+		`INSERT INTO user_addresses (
+			user_id, recipient_name, postal_code, prefecture, city, address_line1, address_line2, phone_number
+		) VALUES (?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?)
+		ON DUPLICATE KEY UPDATE
+			recipient_name = VALUES(recipient_name),
+			postal_code = VALUES(postal_code),
+			prefecture = VALUES(prefecture),
+			city = VALUES(city),
+			address_line1 = VALUES(address_line1),
+			address_line2 = VALUES(address_line2),
+			phone_number = VALUES(phone_number)`,
+		userID,
+		address.RecipientName,
+		address.PostalCode,
+		address.Prefecture,
+		address.City,
+		address.AddressLine1,
+		address.AddressLine2,
+		address.PhoneNumber,
+	)
+	if err != nil {
+		return fmt.Errorf("save user shipping address: %w", err)
+	}
+	return nil
 }

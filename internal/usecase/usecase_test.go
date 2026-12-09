@@ -70,6 +70,13 @@ func TestRegisterUserRejectsInvalidInputBeforeDatabaseAccess(t *testing.T) {
 	}
 }
 
+func TestUpdateAvatarRejectsInvalidDataBeforeDatabaseAccess(t *testing.T) {
+	err := NewUserService(nil).UpdateAvatarUsecase(context.Background(), "user", "data:image/png;base64,AAAA")
+	if !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("UpdateAvatarUsecase error = %v, want %v", err, model.ErrInvalid)
+	}
+}
+
 func TestCreateProductRejectsInvalidInputBeforeDatabaseAccess(t *testing.T) {
 	_, err := NewProductService(nil).CreateProductUsecase(context.Background(), model.Product{})
 	if !errors.Is(err, model.ErrInvalid) {
