@@ -11,10 +11,13 @@ import (
 
 type testProductRepository struct {
 	created bool
+	item    model.Product
+	prices  []int
 }
 
-func (r *testProductRepository) CreateDAO(context.Context, model.Product) error {
+func (r *testProductRepository) CreateDAO(_ context.Context, item model.Product) error {
 	r.created = true
+	r.item = item
 	return nil
 }
 
@@ -32,6 +35,14 @@ func (*testProductRepository) ListBySellerDAO(context.Context, string) ([]model.
 
 func (*testProductRepository) ListPurchasesByBuyerDAO(context.Context, string) ([]model.Product, error) {
 	return nil, nil
+}
+
+func (*testProductRepository) ListImagePathsDAO(context.Context, string) ([]string, error) {
+	return nil, nil
+}
+
+func (r *testProductRepository) ListPricesByCategoryDAO(context.Context, string) ([]int, error) {
+	return r.prices, nil
 }
 
 type testMessageRepository struct {
@@ -120,6 +131,59 @@ func TestCreateProductCountsUnicodeCharacters(t *testing.T) {
 	}
 	if !repository.created {
 		t.Fatal("CreateDAO was not called")
+	}
+}
+
+func TestGetPriceHistogramIncludesAllCategoryPrices(t *testing.T) {
+	repository := &testProductRepository{prices: []int{900, 100, 500, 300}}
+
+	histogram, err := NewProductService(repository).GetPriceHistogramUsecase(context.Background(), " ファッション ")
+	if err != nil {
+		t.Fatalf("GetPriceHistogramUsecase returned an error: %v", err)
+	}
+	if histogram.Category != "ファッション" || histogram.SampleSize != 4 ||
+		histogram.MinPrice != 100 || histogram.MaxPrice != 900 {
+		t.Fatalf("unexpected histogram summary: %+v", histogram)
+	}
+	counted := 0
+	for _, bucket := range histogram.Buckets {
+		counted += bucket.Count
+	}
+	if counted != histogram.SampleSize {
+		t.Fatalf("bucket counts = %d, want sample size %d", counted, histogram.SampleSize)
+	}
+}
+
+func TestCreateProductStoresMultipleImagePathsAndKeepsFirstPath(t *testing.T) {
+	repository := &testProductRepository{}
+	item := model.Product{
+		Title:       "Item",
+		Description: "Description",
+		Price:       100,
+		Category:    "ファッション",
+		ImagePaths:  []string{"https://example.test/one.jpg", "https://example.test/two.jpg"},
+	}
+
+	created, err := NewProductService(repository).CreateProductUsecase(context.Background(), item)
+	if err != nil {
+		t.Fatalf("CreateProductUsecase returned an error: %v", err)
+	}
+	if len(repository.item.ImagePaths) != 2 || repository.item.ImagePath != item.ImagePaths[0] ||
+		created.ImagePath != item.ImagePaths[0] {
+		t.Fatalf("created image fields = %+v, want both paths and first path %q", repository.item, item.ImagePaths[0])
+	}
+}
+
+func TestCreateProductRejectsNonHTTPImagePath(t *testing.T) {
+	item := model.Product{
+		Title:       "Item",
+		Description: "Description",
+		Price:       100,
+		Category:    "ファッション",
+		ImagePaths:  []string{"javascript:alert(1)"},
+	}
+	if _, err := NewProductService(nil).CreateProductUsecase(context.Background(), item); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("CreateProductUsecase error = %v, want %v", err, model.ErrInvalid)
 	}
 }
 

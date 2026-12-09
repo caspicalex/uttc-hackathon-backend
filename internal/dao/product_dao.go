@@ -35,6 +35,9 @@ func scanProduct(row rowScanner) (model.Product, error) {
 	if widthMM.Valid {
 		item.WidthMM = &widthMM.Float64
 	}
+	if item.ImagePath != "" {
+		item.ImagePaths = []string{item.ImagePath}
+	}
 	return item, nil
 }
 
@@ -55,6 +58,8 @@ type ProductRepository interface {
 	FindByIDDAO(context.Context, string) (model.Product, error)
 	ListBySellerDAO(context.Context, string) ([]model.Product, error)
 	ListPurchasesByBuyerDAO(context.Context, string) ([]model.Product, error)
+	ListImagePathsDAO(context.Context, string) ([]string, error)
+	ListPricesByCategoryDAO(context.Context, string) ([]int, error)
 }
 
 type productDAO struct {
@@ -81,12 +86,11 @@ func (r *productDAO) CreateDAO(ctx context.Context, item model.Product) error {
 	if err != nil {
 		return fmt.Errorf("insert product: %w", err)
 	}
-	if item.ImagePath != "" {
-		imageID := newID()
+	for order, imagePath := range item.ImagePaths {
 		_, err = tx.ExecContext(ctx,
 			`INSERT INTO item_images (id, item_id, image_path, display_order)
-			VALUES (?, ?, ?, 0)`,
-			imageID, item.ID, item.ImagePath,
+			VALUES (?, ?, ?, ?)`,
+			newID(), item.ID, imagePath, order,
 		)
 		if err != nil {
 			return fmt.Errorf("insert product image: %w", err)
@@ -124,6 +128,10 @@ func (r *productDAO) FindByIDDAO(ctx context.Context, productID string) (model.P
 	if err != nil {
 		return model.Product{}, fmt.Errorf("get product: %w", err)
 	}
+	item.ImagePaths, err = r.ListImagePathsDAO(ctx, productID)
+	if err != nil {
+		return model.Product{}, err
+	}
 	return item, nil
 }
 
@@ -155,6 +163,54 @@ func (r *productDAO) ListPurchasesByBuyerDAO(ctx context.Context, buyerID string
 	}
 	defer rows.Close()
 	return collectProducts(rows)
+}
+
+func (r *productDAO) ListImagePathsDAO(ctx context.Context, productID string) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT image_path FROM item_images WHERE item_id = ? ORDER BY display_order, created_at`,
+		productID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list product images: %w", err)
+	}
+	defer rows.Close()
+
+	paths := make([]string, 0)
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return nil, fmt.Errorf("scan product image: %w", err)
+		}
+		paths = append(paths, path)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate product images: %w", err)
+	}
+	return paths, nil
+}
+
+func (r *productDAO) ListPricesByCategoryDAO(ctx context.Context, category string) ([]int, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT price FROM items WHERE category = ? ORDER BY price`,
+		category,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list prices by category: %w", err)
+	}
+	defer rows.Close()
+
+	prices := make([]int, 0)
+	for rows.Next() {
+		var price int
+		if err := rows.Scan(&price); err != nil {
+			return nil, fmt.Errorf("scan product price: %w", err)
+		}
+		prices = append(prices, price)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate product prices: %w", err)
+	}
+	return prices, nil
 }
 
 func collectProducts(rows *sql.Rows) ([]model.Product, error) {

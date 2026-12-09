@@ -25,6 +25,15 @@ func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, items)
 }
 
+func (h *ProductHandler) PriceHistogram(w http.ResponseWriter, r *http.Request) {
+	histogram, err := h.productService.GetPriceHistogramUsecase(r.Context(), r.URL.Query().Get("category"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, histogram)
+}
+
 func (h *ProductHandler) Get(w http.ResponseWriter, r *http.Request) {
 	item, err := h.productService.GetProductUsecase(r.Context(), r.PathValue("id"))
 	if err != nil {

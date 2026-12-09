@@ -7,6 +7,7 @@ import (
 	"uttc/hackathon/internal/controller"
 	"uttc/hackathon/internal/dao"
 	"uttc/hackathon/internal/middleware"
+	"uttc/hackathon/internal/storage"
 	"uttc/hackathon/internal/usecase"
 )
 
@@ -22,6 +23,7 @@ func NewHandler(db *sql.DB, frontendOrigin string) http.Handler {
 	purchaseHandler := controller.NewPurchaseHandler(purchaseService)
 	messageHandler := controller.NewMessageHandler(messageService)
 	aiHandler := controller.NewAIHandler(aiService)
+	imageHandler := controller.NewImageHandler(storage.NewGCSImageStorage())
 
 	withAuth := func(handler http.HandlerFunc) http.Handler {
 		return middleware.RequireAuth(userService, handler)
@@ -30,8 +32,10 @@ func NewHandler(db *sql.DB, frontendOrigin string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", health)
 	mux.HandleFunc("GET /api/products", productHandler.List)
+	mux.HandleFunc("GET /api/products/price-histogram", productHandler.PriceHistogram)
 	mux.HandleFunc("GET /api/products/{id}", productHandler.Get)
 	mux.Handle("POST /api/products", withAuth(productHandler.Create))
+	mux.Handle("POST /api/uploads/images", withAuth(imageHandler.Upload))
 	mux.Handle("POST /api/products/{id}/purchase", withAuth(purchaseHandler.Purchase))
 	mux.HandleFunc("POST /api/auth/register", userHandler.Register)
 	mux.HandleFunc("POST /api/auth/login", userHandler.Login)
@@ -45,6 +49,8 @@ func NewHandler(db *sql.DB, frontendOrigin string) http.Handler {
 	mux.Handle("GET /api/conversations/{id}/messages", withAuth(messageHandler.ListMessages))
 	mux.Handle("POST /api/conversations/{id}/messages", withAuth(messageHandler.SendMessage))
 	mux.Handle("POST /api/ai/description", withAuth(aiHandler.GenerateDescription))
+	mux.Handle("POST /api/ai/listing-chat", withAuth(aiHandler.ListingChat))
+	mux.Handle("POST /api/ai/moderate-product", withAuth(aiHandler.ModerateProduct))
 	return middleware.CORS(mux, frontendOrigin)
 }
 

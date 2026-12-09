@@ -3,6 +3,7 @@ package controller
 import (
 	"net/http"
 
+	"uttc/hackathon/internal/ai"
 	"uttc/hackathon/internal/usecase"
 )
 
@@ -16,17 +17,75 @@ func NewAIHandler(aiService usecase.AIService) *AIHandler {
 
 func (h *AIHandler) GenerateDescription(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		Title    string `json:"title"`
-		Category string `json:"category"`
-		Quality  string `json:"quality"`
+		Title          string `json:"title"`
+		Category       string `json:"category"`
+		Quality        string `json:"quality"`
+		Style          string `json:"style"`
+		CharacterLimit int    `json:"characterLimit"`
 	}
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	description, err := h.aiService.GenerateDescriptionUsecase(r.Context(), input.Title, input.Category, input.Quality)
+	description, err := h.aiService.GenerateDescriptionUsecase(
+		r.Context(),
+		input.Title,
+		input.Category,
+		input.Quality,
+		ai.DescriptionOptions{Style: input.Style, CharacterLimit: input.CharacterLimit},
+	)
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"description": description})
+}
+
+func (h *AIHandler) ListingChat(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Title       string           `json:"title"`
+		Category    string           `json:"category"`
+		Quality     string           `json:"quality"`
+		Description string           `json:"description"`
+		History     []ai.ChatMessage `json:"history"`
+		Message     string           `json:"message"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	reply, err := h.aiService.GenerateListingChatUsecase(
+		r.Context(),
+		input.Title,
+		input.Category,
+		input.Quality,
+		input.Description,
+		input.History,
+		input.Message,
+	)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"reply": reply})
+}
+
+func (h *AIHandler) ModerateProduct(w http.ResponseWriter, r *http.Request) {
+	uploads, ok := readImageUploads(w, r, true)
+	if !ok {
+		return
+	}
+	images := make([]ai.Image, 0, len(uploads))
+	for _, image := range uploads {
+		images = append(images, ai.Image{Data: image.data, MIMEType: image.contentType})
+	}
+	result, err := h.aiService.ModerateProductUsecase(
+		r.Context(),
+		r.FormValue("title"),
+		r.FormValue("description"),
+		images,
+	)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }

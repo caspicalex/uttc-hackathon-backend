@@ -49,8 +49,10 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnauthorized, "ログインが必要です")
 	case errors.Is(err, model.ErrForbidden):
 		writeError(w, http.StatusForbidden, "この操作を行う権限がありません")
+	case errors.Is(err, model.ErrPayloadTooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, "画像の容量が上限を超えています")
 	case errors.Is(err, model.ErrUnavailable):
-		writeError(w, http.StatusServiceUnavailable, "AI機能が設定されていません")
+		writeError(w, http.StatusServiceUnavailable, "画像保存先が未設定です。バックエンドにGCS_BUCKETを設定してください")
 	case errors.Is(err, model.ErrUpstream):
 		log.Printf("upstream service failed: %v", err)
 		writeError(w, http.StatusBadGateway, "外部サービスの処理に失敗しました")

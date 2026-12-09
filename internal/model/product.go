@@ -11,6 +11,7 @@ type Product struct {
 	Quality        string     `json:"quality"`
 	SoldStatus     ItemStatus `json:"soldStatus"`
 	ImagePath      string     `json:"imagePath"`
+	ImagePaths     []string   `json:"imagePaths,omitempty"`
 	SellerID       string     `json:"sellerId"`
 	SellerUsername string     `json:"sellerUsername"`
 	BuyerID        string     `json:"-"`
