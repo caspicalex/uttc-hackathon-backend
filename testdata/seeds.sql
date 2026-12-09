@@ -1,27 +1,28 @@
 -- ============================================================================
 -- 1. USERS (18件)
+-- password: <username>password
 -- ============================================================================
 INSERT INTO users (id, username, email, password_hash) VALUES
     -- 既存ユーザー
-    ('01ARZ3NDEKTSV4RRFFQ69G5FB5', 'mii',         'mii@example.test',    '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FB6', 'haru',        'haru@example.test',   '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FB7', 'ao',          'ao@example.test',     '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FB8', 'yuki',        'yuki@example.test',   '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FB9', 'nana',        'nana@example.test',   '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FBA', 'kei',         'kei@example.test',    '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FB5', 'mii',         'mii@example.test',    '$2a$10$iRwAgDkPJKW0L4UUrXkEPOQDMnjz1j6md7UtnUDbf7Dbft.7K2EqO'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FB6', 'haru',        'haru@example.test',   '$2a$10$ZdVOF6bO/d50m6r9nYdX4e5.5xF9.J1ELLxoCBvn2fDRSyb9h66Ie'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FB7', 'ao',          'ao@example.test',     '$2a$10$0y6Y7nhoq1lTEdgOMAoASuYvQ.XIFMoBj.9jqYHWFCKEC1ksO/iOK'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FB8', 'yuki',        'yuki@example.test',   '$2a$10$a0.lAtqBE3MQb25yoRHZhOLDwRrEKRKqPVm6oxewdhn1hctxowdZ6'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FB9', 'nana',        'nana@example.test',   '$2a$10$TIgC5Al8vj0wZD9UMolpMebY50MB8nKIE3Ry.VMkBOhBiwIaGGRo6'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FBA', 'kei',         'kei@example.test',    '$2a$10$KPM6Gto1yVbhCYudFJOhF.G8CFIdx9Cvx13horM26fwxnDPsJ5R0O'),
     -- 追加ユーザー
-    ('01ARZ3NDEKTSV4RRFFQ69G5FC0', 'ren',         'ren@example.test',    '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FC1', 'hana',        'hana@example.test',   '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FC2', 'sora',        'sora@example.test',   '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FC3', 'riku',        'riku@example.test',   '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FC4', 'yua',         'yua@example.test',    '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FC5', 'kaito',       'kaito@example.test',  '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FC6', 'mio',         'mio@example.test',    '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FC7', 'taku',        'taku@example.test',   '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FC8', 'rin',         'rin@example.test',    '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FC9', 'daiki',       'daiki@example.test',  '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FCA', 'sakura',      'sakura@example.test', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-    ('01ARZ3NDEKTSV4RRFFQ69G5FCB', 'sho',         'sho@example.test',    '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy')
+    ('01ARZ3NDEKTSV4RRFFQ69G5FC0', 'ren',         'ren@example.test',    '$2a$10$9AimnVQnmJDBcvITwSLqF.chXaHOC00H.wx0bQypIVOPa7M0/Z7PO'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FC1', 'hana',        'hana@example.test',   '$2a$10$.s6ELys8ZHJy3tHtU.DMUO0epijiViCywG3afKpWScgScmzu0uRKa'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FC2', 'sora',        'sora@example.test',   '$2a$10$DHeodU24A90B6Nf1matdc.MqpFhLyfnPuqp7XunbXU0bY47Std0q6'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FC3', 'riku',        'riku@example.test',   '$2a$10$FQvTfdVkL61DAxZGoRlDK.LR5kybeOpnkmz4r2b.BiJ8JFdca69W2'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FC4', 'yua',         'yua@example.test',    '$2a$10$LZN.kiBCmrDr78Hqn1TMyu50/JSLEM9zyyHQZrEVM66SBTkaMVq8y'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FC5', 'kaito',       'kaito@example.test',  '$2a$10$ba/6MyXeLoRE7/TXZ8Y76.76HwgCRNXjS0RieF0U882phUdmTQZvq'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FC6', 'mio',         'mio@example.test',    '$2a$10$WurYxnfqDn2ET9leEe5fIefFE89LzylGuK6w5EnGnGyr1UXu.Zm0i'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FC7', 'taku',        'taku@example.test',   '$2a$10$v8b/HroxzgtBtwrNI1mix.hhWUh/eX.1HCJmcSmvo1iEoH28.pSGe'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FC8', 'rin',         'rin@example.test',    '$2a$10$v1C0IcXbytOHWZn5gRoVBO1Y3MittMc6TnkneWniOI1r8gLPp5b/C'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FC9', 'daiki',       'daiki@example.test',  '$2a$10$8zQfiVU3LujBa7ghgF9INuuzqamxvo/eJcSPkr3fi.sDO3iIy.uK.'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FCA', 'sakura',      'sakura@example.test', '$2a$10$aKoQE39ujQpKRMS.HL7Gq.v91jy/uAF4catQALbRXyBVgh1fYMLdS'),
+    ('01ARZ3NDEKTSV4RRFFQ69G5FCB', 'sho',         'sho@example.test',    '$2a$10$wm.6vbb6J/hdN.0V8vyKvue5CRXf2CU4fNKP6S1sn9TTlSso5nlA6')
 ON DUPLICATE KEY UPDATE id = id;
 
 -- ============================================================================
