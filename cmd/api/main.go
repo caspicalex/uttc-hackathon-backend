@@ -1,38 +1,64 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
-	"hackathon/backend/internal/ai"
-	"hackathon/backend/internal/api"
+	"uttc/hackathon/internal/config"
+	database "uttc/hackathon/internal/db"
+	server "uttc/hackathon/cmd/server"
 )
 
 func main() {
-	generator := ai.NewVertexGenerator()
-	server := api.NewServer(generator)
+	log.Println("[START] main")
+	cfg := config.Load()
+	log.Printf("[CONFIG] HTTPAddress=%s", cfg.HTTPAddress)
 
-	httpServer := &http.Server{
-		Addr:              listenAddress(),
-		Handler:           server.Handler(),
+	startupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	log.Println("[DB] Opening MySQL...")
+	db, err := database.OpenMySQL(startupCtx, cfg)
+	cancel()
+	if err != nil {
+		log.Fatalf("[DB] OpenMySQL failed: %v", err)
+	}
+	log.Println("[DB] MySQL connected")
+	defer db.Close()
+
+	log.Println("[SERVER] Creating handler...")
+	handler := server.NewHandler(db, cfg.FrontendOrigin)
+	log.Println("[SERVER] Handler created")
+
+	server := &http.Server{
+		Addr:              cfg.HTTPAddress,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	log.Printf("API listening on %s", httpServer.Addr)
-	if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatal(err)
-	}
-}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
-func listenAddress() string {
-	if address := os.Getenv("HTTP_ADDR"); address != "" {
-		return address
+	serverErrors := make(chan error, 1)
+	go func() {
+		log.Printf("[SERVER] Starting ListenAndServe on %s", server.Addr)
+		serverErrors <- server.ListenAndServe()
+	}()
+
+	select {
+	case err := <-serverErrors:
+		if !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("[SERVER] ListenAndServe failed: %v", err)
+		}
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			log.Printf("[SERVER] graceful shutdown failed: %v", err)
+		}
 	}
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
-	}
-	return ":" + port
 }

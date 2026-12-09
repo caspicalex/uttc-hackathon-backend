@@ -11,14 +11,11 @@ import (
 	"os"
 	"strings"
 	"time"
+	"io"
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
-
-type Generator interface {
-	GenerateDescription(ctx context.Context, title, category, condition string) (string, error)
-}
 
 type VertexGenerator struct {
 	project  string
@@ -27,31 +24,24 @@ type VertexGenerator struct {
 	client   *http.Client
 }
 
-func NewVertexGenerator() *VertexGenerator {
-	project := os.Getenv("GOOGLE_CLOUD_PROJECT")
-	location := os.Getenv("GOOGLE_CLOUD_LOCATION")
-	if location == "" {
-		location = "us-central1"
-	}
-	model := os.Getenv("GEMINI_MODEL")
-	if model == "" {
-		model = "gemini-2.5-flash"
-	}
+func GenerateDescription(ctx context.Context, title, category, quality string) (string, error) {
+	return NewVertexGenerator().GenerateDescription(ctx, title, category, quality)
+}
 
+func NewVertexGenerator() *VertexGenerator {
+	location := os.Getenv("GOOGLE_CLOUD_LOCATION")
+	model := os.Getenv("GEMINI_MODEL")
 	return &VertexGenerator{
-		project:  project,
+		project:  os.Getenv("GOOGLE_CLOUD_PROJECT"),
 		location: location,
 		model:    model,
 		client:   &http.Client{Timeout: 30 * time.Second},
 	}
 }
 
-func (g *VertexGenerator) GenerateDescription(ctx context.Context, title, category, condition string) (string, error) {
+func (g *VertexGenerator) GenerateDescription(ctx context.Context, title, category, quality string) (string, error) {
 	if g.project == "" {
 		return "", errors.New("GOOGLE_CLOUD_PROJECT is not configured")
-	}
-	if g.location == "" || g.model == "" {
-		return "", errors.New("Vertex AI location or Gemini model is not configured")
 	}
 
 	tokenSource, err := google.DefaultTokenSource(ctx, "https://www.googleapis.com/auth/cloud-platform")
@@ -60,34 +50,32 @@ func (g *VertexGenerator) GenerateDescription(ctx context.Context, title, catego
 	}
 
 	endpoint := fmt.Sprintf(
-		"https://%s-aiplatform.googleapis.com/v1/projects/%s/locations/%s/publishers/google/models/%s:generateContent",
-		url.PathEscape(g.location),
+		"https://aiplatform.googleapis.com/v1/projects/%s/locations/global/publishers/google/models/%s:generateContent",
 		url.PathEscape(g.project),
-		url.PathEscape(g.location),
 		url.PathEscape(g.model),
 	)
-	payload := struct {
-		Contents []struct {
-			Role  string `json:"role"`
-			Parts []struct {
-				Text string `json:"text"`
-			} `json:"parts"`
-		} `json:"contents"`
-	}{
-		Contents: []struct {
-			Role  string `json:"role"`
-			Parts []struct {
-				Text string `json:"text"`
-			} `json:"parts"`
-		}{{
-			Role: "user",
-			Parts: []struct {
-				Text string `json:"text"`
-			}{{Text: fmt.Sprintf(
-				"あなたはフリマアプリの商品説明ライターです。与えられた情報だけを使い、購入者に伝わる自然な日本語の商品説明を120文字以内で作成してください。情報を推測して追加しないでください。\n商品名: %s\nカテゴリ: %s\n商品の状態: %s",
-				title, category, condition,
-			)}},
-		}},
+	prompt := fmt.Sprintf(
+		`あなたはフリマアプリの商品説明ライターです。以下の商品情報をもとに、
+		100文字以内で商品説明を生成してください。情報を推測して追加しないでください。
+		商品情報:
+		{
+			"title": %q,
+			"category": %q,
+			"quality": %q
+		}`,
+		title,
+		category,
+		quality,
+	)
+	payload := map[string]any{
+		"contents": []any{
+			map[string]any{
+				"role": "user",
+				"parts": []any{
+					map[string]string{"text": prompt},
+				},
+			},
+		},
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -109,9 +97,10 @@ func (g *VertexGenerator) GenerateDescription(ctx context.Context, title, catego
 		return "", fmt.Errorf("call Vertex AI: %w", err)
 	}
 	defer response.Body.Close()
-
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return "", fmt.Errorf("Vertex AI returned status %d", response.StatusCode)
+		// return "", fmt.Errorf("Vertex AI returned status %d", response.StatusCode)
+		body, _ := io.ReadAll(response.Body)
+		return "", fmt.Errorf("Vertex AI returned status %d (url=%s): %s", response.StatusCode, endpoint, string(body))
 	}
 
 	var result struct {
