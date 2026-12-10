@@ -51,6 +51,15 @@ func (*testAIService) GenerateSiteChatUsecase(context.Context, []ai.ChatMessage,
 	}, nil
 }
 
+func (*testAIService) GenerateSearchIntentUsecase(context.Context, string) (ai.SearchIntent, error) {
+	return ai.SearchIntent{
+		Categories:    []string{"ファッション"},
+		Subcategories: []string{"トップス"},
+		Keywords:      []string{"服", "シャツ"},
+		Summary:       "ファッションの衣類を検索しました",
+	}, nil
+}
+
 func TestImageUploadValidatesAndStoresImage(t *testing.T) {
 	body, contentType := imageMultipart(t, false)
 	request := httptest.NewRequest(http.MethodPost, "/api/uploads/images", body)

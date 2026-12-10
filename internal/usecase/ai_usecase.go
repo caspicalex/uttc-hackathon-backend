@@ -15,6 +15,7 @@ type AIService interface {
 	GenerateListingChatUsecase(context.Context, string, string, string, string, []ai.ChatMessage, string) (string, error)
 	ModerateProductUsecase(context.Context, string, string, []ai.Image) (ai.ModerationResult, error)
 	GenerateSiteChatUsecase(context.Context, []ai.ChatMessage, string) (ai.SiteChatReply, error)
+	GenerateSearchIntentUsecase(context.Context, string) (ai.SearchIntent, error)
 }
 
 type aiUsecase struct{}
@@ -132,4 +133,17 @@ func (s *aiUsecase) GenerateSiteChatUsecase(
 		return ai.SiteChatReply{}, fmt.Errorf("%w: %w", model.ErrUpstream, err)
 	}
 	return reply, nil
+}
+
+
+func (s *aiUsecase) GenerateSearchIntentUsecase(ctx context.Context, query string) (ai.SearchIntent, error) {
+	query = strings.TrimSpace(query)
+	if query == "" || utf8.RuneCountInString(query) > 200 {
+		return ai.SearchIntent{}, model.ErrInvalid
+	}
+	intent, err := ai.NewVertexGenerator().GenerateSearchIntent(ctx, query)
+	if err != nil {
+		return ai.SearchIntent{}, fmt.Errorf("%w: %w", model.ErrUpstream, err)
+	}
+	return intent, nil
 }

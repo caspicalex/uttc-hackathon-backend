@@ -105,3 +105,19 @@ func (h *AIHandler) SiteChat(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, reply)
 }
+
+
+func (h *AIHandler) Search(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Query string `json:"query"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	intent, err := h.aiService.GenerateSearchIntentUsecase(r.Context(), input.Query)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, intent)
+}
