@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"net/http"
 
 	"uttc/hackathon/internal/middleware"
@@ -50,6 +51,10 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := h.userService.LoginUserUsecase(r.Context(), input.Email, input.Password)
 	if err != nil {
+		if errors.Is(err, model.ErrUnauthorized) {
+			writeError(w, http.StatusUnauthorized, "メールアドレスまたはパスワードが正しくありません")
+			return
+		}
 		writeServiceError(w, err)
 		return
 	}
