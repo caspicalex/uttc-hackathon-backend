@@ -10,9 +10,10 @@ import (
 )
 
 type testProductRepository struct {
-	created bool
-	item    model.Product
-	prices  []int
+	created           bool
+	item              model.Product
+	prices            []int
+	subcategoryPrices []int
 }
 
 func (r *testProductRepository) CreateDAO(_ context.Context, item model.Product) error {
@@ -43,6 +44,10 @@ func (*testProductRepository) ListImagePathsDAO(context.Context, string) ([]stri
 
 func (r *testProductRepository) ListPricesByCategoryDAO(context.Context, string) ([]int, error) {
 	return r.prices, nil
+}
+
+func (r *testProductRepository) ListPricesBySubcategoryDAO(context.Context, string, string) ([]int, error) {
+	return r.subcategoryPrices, nil
 }
 
 type testMessageRepository struct {
@@ -137,12 +142,12 @@ func TestCreateProductCountsUnicodeCharacters(t *testing.T) {
 func TestGetPriceHistogramIncludesAllCategoryPrices(t *testing.T) {
 	repository := &testProductRepository{prices: []int{900, 100, 500, 300}}
 
-	histogram, err := NewProductService(repository).GetPriceHistogramUsecase(context.Background(), " ファッション ")
+	histogram, err := NewProductService(repository).GetPriceHistogramUsecase(context.Background(), " ファッション ", "")
 	if err != nil {
 		t.Fatalf("GetPriceHistogramUsecase returned an error: %v", err)
 	}
 	if histogram.Category != "ファッション" || histogram.SampleSize != 4 ||
-		histogram.MinPrice != 100 || histogram.MaxPrice != 900 {
+		histogram.MinPrice != 100 || histogram.MaxPrice != 900 || histogram.FallbackToCategory {
 		t.Fatalf("unexpected histogram summary: %+v", histogram)
 	}
 	counted := 0
@@ -151,6 +156,38 @@ func TestGetPriceHistogramIncludesAllCategoryPrices(t *testing.T) {
 	}
 	if counted != histogram.SampleSize {
 		t.Fatalf("bucket counts = %d, want sample size %d", counted, histogram.SampleSize)
+	}
+}
+
+func TestGetPriceHistogramUsesSubcategoryWhenAtLeastFiveSamples(t *testing.T) {
+	repository := &testProductRepository{
+		prices:            []int{1000, 2000, 3000, 4000, 5000, 9000},
+		subcategoryPrices: []int{1500, 2000, 2500, 3000, 3500},
+	}
+
+	histogram, err := NewProductService(repository).GetPriceHistogramUsecase(context.Background(), "ファッション", "トップス")
+	if err != nil {
+		t.Fatalf("GetPriceHistogramUsecase returned an error: %v", err)
+	}
+	if histogram.Subcategory != "トップス" || histogram.FallbackToCategory ||
+		histogram.SampleSize != 5 || histogram.MinPrice != 1500 || histogram.MaxPrice != 3500 {
+		t.Fatalf("unexpected subcategory histogram: %+v", histogram)
+	}
+}
+
+func TestGetPriceHistogramFallsBackToCategoryWhenSubcategoryHasFewerThanFiveSamples(t *testing.T) {
+	repository := &testProductRepository{
+		prices:            []int{1000, 2000, 3000, 4000, 5000, 9000},
+		subcategoryPrices: []int{1500, 2000, 2500, 3000},
+	}
+
+	histogram, err := NewProductService(repository).GetPriceHistogramUsecase(context.Background(), "ファッション", "ボトムス")
+	if err != nil {
+		t.Fatalf("GetPriceHistogramUsecase returned an error: %v", err)
+	}
+	if histogram.Subcategory != "ボトムス" || !histogram.FallbackToCategory ||
+		histogram.SampleSize != 6 || histogram.MinPrice != 1000 || histogram.MaxPrice != 9000 {
+		t.Fatalf("unexpected fallback histogram: %+v", histogram)
 	}
 }
 

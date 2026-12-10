@@ -45,6 +45,20 @@ func RequireAuth(authenticator Authenticator, next http.Handler) http.Handler {
 	})
 }
 
+func OptionalAuth(authenticator Authenticator, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const prefix = "Bearer "
+		header := r.Header.Get("Authorization")
+		if strings.HasPrefix(header, prefix) {
+			token := strings.TrimSpace(strings.TrimPrefix(header, prefix))
+			if user, err := authenticator.AuthenticateUserUsecase(r.Context(), token); err == nil {
+				r = r.WithContext(context.WithValue(r.Context(), authenticatedUserKey{}, user))
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func UserFromContext(ctx context.Context) (model.User, bool) {
 	user, ok := ctx.Value(authenticatedUserKey{}).(model.User)
 	return user, ok

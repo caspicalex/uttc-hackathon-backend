@@ -8,6 +8,7 @@ type Product struct {
 	Description    string     `json:"description"`
 	Price          int        `json:"price"`
 	Category       string     `json:"category"`
+	Subcategory    string     `json:"subcategory"`
 	Quality        string     `json:"quality"`
 	SoldStatus     ItemStatus `json:"soldStatus"`
 	ImagePath      string     `json:"imagePath"`

@@ -18,7 +18,7 @@ func scanProduct(row rowScanner) (model.Product, error) {
 	var lengthMM, widthMM sql.NullFloat64
 	var soldStatus string
 	err := row.Scan(
-		&item.ID, &item.Title, &item.Description, &item.Price, &item.Category,
+		&item.ID, &item.Title, &item.Description, &item.Price, &item.Category, &item.Subcategory,
 		&item.Quality, &soldStatus, &item.SellerID, &item.SellerUsername,
 		&item.ImagePath, &lengthMM, &widthMM, &item.BuyerID, &item.CreatedAt,
 	)
@@ -42,7 +42,7 @@ func scanProduct(row rowScanner) (model.Product, error) {
 }
 
 const productColumns = `
-	i.id, i.title, i.details, i.price, i.category, i.quality, i.sold_status,
+	i.id, i.title, i.details, i.price, i.category, i.subcategory, i.quality, i.sold_status,
 	i.seller_id, seller.username,
 	COALESCE((SELECT image_path FROM item_images
 	WHERE item_id = i.id ORDER BY display_order, created_at LIMIT 1), ''),
@@ -60,6 +60,7 @@ type ProductRepository interface {
 	ListPurchasesByBuyerDAO(context.Context, string) ([]model.Product, error)
 	ListImagePathsDAO(context.Context, string) ([]string, error)
 	ListPricesByCategoryDAO(context.Context, string) ([]int, error)
+	ListPricesBySubcategoryDAO(context.Context, string, string) ([]int, error)
 }
 
 type productDAO struct {
@@ -78,9 +79,9 @@ func (r *productDAO) CreateDAO(ctx context.Context, item model.Product) error {
 	defer tx.Rollback()
 
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO items (id, seller_id, title, details, price, category, quality, sold_status, length_mm, width_mm)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		item.ID, item.SellerID, item.Title, item.Description, item.Price, item.Category,
+		`INSERT INTO items (id, seller_id, title, details, price, category, subcategory, quality, sold_status, length_mm, width_mm)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		item.ID, item.SellerID, item.Title, item.Description, item.Price, item.Category, item.Subcategory,
 		item.Quality, item.SoldStatus, item.LengthMM, item.WidthMM,
 	)
 	if err != nil {
@@ -198,7 +199,22 @@ func (r *productDAO) ListPricesByCategoryDAO(ctx context.Context, category strin
 		return nil, fmt.Errorf("list prices by category: %w", err)
 	}
 	defer rows.Close()
+	return collectPrices(rows)
+}
 
+func (r *productDAO) ListPricesBySubcategoryDAO(ctx context.Context, category, subcategory string) ([]int, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT price FROM items WHERE category = ? AND subcategory = ? ORDER BY price`,
+		category, subcategory,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list prices by subcategory: %w", err)
+	}
+	defer rows.Close()
+	return collectPrices(rows)
+}
+
+func collectPrices(rows *sql.Rows) ([]int, error) {
 	prices := make([]int, 0)
 	for rows.Next() {
 		var price int

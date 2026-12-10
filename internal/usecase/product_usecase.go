@@ -20,7 +20,7 @@ type ProductService interface {
 	ListMyProductsUsecase(context.Context, string) ([]model.Product, error)
 	ListMyPurchasesUsecase(context.Context, string) ([]model.Product, error)
 	CreateProductUsecase(context.Context, model.Product) (model.Product, error)
-	GetPriceHistogramUsecase(context.Context, string) (model.PriceHistogram, error)
+	GetPriceHistogramUsecase(context.Context, string, string) (model.PriceHistogram, error)
 }
 
 type productUsecase struct {
@@ -47,17 +47,45 @@ func (s *productUsecase) ListMyPurchasesUsecase(ctx context.Context, buyerID str
 	return s.repository.ListPurchasesByBuyerDAO(ctx, buyerID)
 }
 
-func (s *productUsecase) GetPriceHistogramUsecase(ctx context.Context, category string) (model.PriceHistogram, error) {
+const minSubcategoryHistogramSamples = 5
+
+func (s *productUsecase) GetPriceHistogramUsecase(ctx context.Context, category, subcategory string) (model.PriceHistogram, error) {
 	category = strings.TrimSpace(category)
-	if category == "" || utf8.RuneCountInString(category) > 100 {
+	subcategory = strings.TrimSpace(subcategory)
+	if category == "" || utf8.RuneCountInString(category) > 100 || utf8.RuneCountInString(subcategory) > 100 {
 		return model.PriceHistogram{}, model.ErrInvalid
 	}
-	prices, err := s.repository.ListPricesByCategoryDAO(ctx, category)
-	if err != nil {
-		return model.PriceHistogram{}, fmt.Errorf("get price histogram: %w", err)
+
+	var prices []int
+	var err error
+	fallbackToCategory := false
+
+	if subcategory != "" {
+		prices, err = s.repository.ListPricesBySubcategoryDAO(ctx, category, subcategory)
+		if err != nil {
+			return model.PriceHistogram{}, fmt.Errorf("get subcategory price histogram: %w", err)
+		}
+		if len(prices) < minSubcategoryHistogramSamples {
+			fallbackToCategory = true
+			prices, err = s.repository.ListPricesByCategoryDAO(ctx, category)
+			if err != nil {
+				return model.PriceHistogram{}, fmt.Errorf("get price histogram: %w", err)
+			}
+		}
+	} else {
+		prices, err = s.repository.ListPricesByCategoryDAO(ctx, category)
+		if err != nil {
+			return model.PriceHistogram{}, fmt.Errorf("get price histogram: %w", err)
+		}
 	}
+
 	if len(prices) == 0 {
-		return model.PriceHistogram{Category: category, Buckets: []model.PriceBucket{}}, nil
+		return model.PriceHistogram{
+			Category:           category,
+			Subcategory:        subcategory,
+			FallbackToCategory: fallbackToCategory,
+			Buckets:            []model.PriceBucket{},
+		}, nil
 	}
 
 	sort.Ints(prices)
@@ -81,11 +109,13 @@ func (s *productUsecase) GetPriceHistogramUsecase(ctx context.Context, category 
 		buckets[index].Count++
 	}
 	return model.PriceHistogram{
-		Category:   category,
-		SampleSize: len(prices),
-		MinPrice:   minPrice,
-		MaxPrice:   maxPrice,
-		Buckets:    buckets,
+		Category:           category,
+		Subcategory:        subcategory,
+		FallbackToCategory: fallbackToCategory,
+		SampleSize:         len(prices),
+		MinPrice:           minPrice,
+		MaxPrice:           maxPrice,
+		Buckets:            buckets,
 	}, nil
 }
 
@@ -93,6 +123,7 @@ func (s *productUsecase) CreateProductUsecase(ctx context.Context, item model.Pr
 	item.Title = strings.TrimSpace(item.Title)
 	item.Description = strings.TrimSpace(item.Description)
 	item.Category = strings.TrimSpace(item.Category)
+	item.Subcategory = strings.TrimSpace(item.Subcategory)
 	if len(item.ImagePaths) == 0 && item.ImagePath != "" {
 		item.ImagePaths = []string{item.ImagePath}
 	}
@@ -114,6 +145,7 @@ func (s *productUsecase) CreateProductUsecase(ctx context.Context, item model.Pr
 	if item.Title == "" || utf8.RuneCountInString(item.Title) > 255 ||
 		item.Description == "" || utf8.RuneCountInString(item.Description) > 2000 ||
 		item.Category == "" || utf8.RuneCountInString(item.Category) > 100 ||
+		utf8.RuneCountInString(item.Subcategory) > 100 ||
 		(item.SoldStatus != "" && !item.SoldStatus.Validate()) ||
 		utf8.RuneCountInString(item.Quality) > 30 || item.Price <= 0 ||
 		(item.LengthMM != nil && *item.LengthMM <= 0) ||

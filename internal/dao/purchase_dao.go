@@ -32,7 +32,7 @@ func (r *purchaseDAO) PurchaseDAO(
 	defer tx.Rollback()
 
 	item, err := scanProduct(tx.QueryRowContext(ctx,
-		`SELECT `+productColumns+productJoins+` WHERE i.id = ? FOR UPDATE`,
+		`SELECT `+productColumns+` FROM items i `+productJoins+` WHERE i.id = ? FOR UPDATE`,
 		productID,
 	))
 	if errors.Is(err, sql.ErrNoRows) {

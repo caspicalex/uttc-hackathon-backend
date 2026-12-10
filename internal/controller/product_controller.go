@@ -26,7 +26,11 @@ func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ProductHandler) PriceHistogram(w http.ResponseWriter, r *http.Request) {
-	histogram, err := h.productService.GetPriceHistogramUsecase(r.Context(), r.URL.Query().Get("category"))
+	histogram, err := h.productService.GetPriceHistogramUsecase(
+		r.Context(),
+		r.URL.Query().Get("category"),
+		r.URL.Query().Get("subcategory"),
+	)
 	if err != nil {
 		writeServiceError(w, err)
 		return
