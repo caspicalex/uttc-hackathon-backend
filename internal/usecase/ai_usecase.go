@@ -64,7 +64,7 @@ func (s *aiUsecase) GenerateListingChatUsecase(
 	title = strings.TrimSpace(title)
 	category = strings.TrimSpace(category)
 	message = strings.TrimSpace(message)
-	if title == "" || category == "" || message == "" ||
+	if message == "" ||
 		utf8.RuneCountInString(title) > 255 || utf8.RuneCountInString(category) > 100 ||
 		utf8.RuneCountInString(quality) > 30 || utf8.RuneCountInString(description) > 2000 ||
 		utf8.RuneCountInString(message) > 2000 || len(history) > 10 {

@@ -243,21 +243,21 @@ func (r *messageDAO) MarkMessagesReadDAO(ctx context.Context, conversationID, re
 }
 
 func (r *messageDAO) ToggleReactionDAO(ctx context.Context, messageID, userID, emoji string) ([]model.MessageReaction, error) {
-	var buyerID, sellerID string
+	var senderID, buyerID, sellerID string
 	err := r.db.QueryRowContext(ctx,
-		`SELECT c.buyer_id, c.seller_id
+		`SELECT m.sender_id, c.buyer_id, c.seller_id
 		FROM messages m
 		JOIN conversations c ON c.id = m.conversation_id
 		WHERE m.id = ?`,
 		messageID,
-	).Scan(&buyerID, &sellerID)
+	).Scan(&senderID, &buyerID, &sellerID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, model.ErrNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("find message for reaction: %w", err)
 	}
-	if userID != buyerID && userID != sellerID {
+	if (userID != buyerID && userID != sellerID) || userID == senderID {
 		return nil, model.ErrForbidden
 	}
 

@@ -90,23 +90,26 @@ func (s *productUsecase) GetPriceHistogramUsecase(ctx context.Context, category,
 
 	sort.Ints(prices)
 	minPrice, maxPrice := prices[0], prices[len(prices)-1]
-	bucketWidth := (maxPrice - minPrice + 1 + 4) / 5
-	if bucketWidth < 1 {
-		bucketWidth = 1
-	}
-	bucketCount := (maxPrice-minPrice)/bucketWidth + 1
-	buckets := make([]model.PriceBucket, bucketCount)
-	for index := range buckets {
-		lowerBound := minPrice + index*bucketWidth
-		upperBound := lowerBound + bucketWidth - 1
-		if upperBound > maxPrice {
-			upperBound = maxPrice
+	var buckets []model.PriceBucket
+	if minPrice == maxPrice {
+		buckets = []model.PriceBucket{{MinPrice: minPrice, MaxPrice: maxPrice, Count: len(prices)}}
+	} else {
+		step := nicePriceStep(maxPrice - minPrice)
+		origin := (minPrice / step) * step
+		bucketCount := (maxPrice-origin)/step + 1
+		buckets = make([]model.PriceBucket, bucketCount)
+		for index := range buckets {
+			lowerBound := origin + index*step
+			upperBound := lowerBound + step - 1
+			buckets[index] = model.PriceBucket{MinPrice: lowerBound, MaxPrice: upperBound}
 		}
-		buckets[index] = model.PriceBucket{MinPrice: lowerBound, MaxPrice: upperBound}
-	}
-	for _, price := range prices {
-		index := (price - minPrice) / bucketWidth
-		buckets[index].Count++
+		for _, price := range prices {
+			index := (price - origin) / step
+			if index >= len(buckets) {
+				index = len(buckets) - 1
+			}
+			buckets[index].Count++
+		}
 	}
 	return model.PriceHistogram{
 		Category:           category,
@@ -117,6 +120,20 @@ func (s *productUsecase) GetPriceHistogramUsecase(ctx context.Context, category,
 		MaxPrice:           maxPrice,
 		Buckets:            buckets,
 	}, nil
+}
+
+func nicePriceStep(span int) int {
+	niceSteps := []int{
+		100, 200, 500, 1000, 2000, 2500, 5000,
+		10000, 15000, 20000, 25000, 50000, 100000, 200000, 500000, 1000000,
+	}
+	target := (span + 4) / 5
+	for _, step := range niceSteps {
+		if step >= target {
+			return step
+		}
+	}
+	return ((target + 999999) / 1000000) * 1000000
 }
 
 func (s *productUsecase) CreateProductUsecase(ctx context.Context, item model.Product) (model.Product, error) {
