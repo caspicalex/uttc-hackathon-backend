@@ -110,3 +110,37 @@ func (h *UserHandler) SaveShippingAddress(w http.ResponseWriter, r *http.Request
 	}
 	writeJSON(w, http.StatusOK, address)
 }
+
+
+func (h *UserHandler) GetPreferences(w http.ResponseWriter, r *http.Request) {
+	user, ok := middleware.UserFromContext(r.Context())
+	if !ok {
+		writeServiceError(w, model.ErrUnauthorized)
+		return
+	}
+	enabled, err := h.userService.GetReadReceiptsEnabledUsecase(r.Context(), user.ID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"sendReadReceipts": enabled})
+}
+
+func (h *UserHandler) UpdatePreferences(w http.ResponseWriter, r *http.Request) {
+	user, ok := middleware.UserFromContext(r.Context())
+	if !ok {
+		writeServiceError(w, model.ErrUnauthorized)
+		return
+	}
+	var input struct {
+		SendReadReceipts bool `json:"sendReadReceipts"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	if err := h.userService.UpdateReadReceiptsEnabledUsecase(r.Context(), user.ID, input.SendReadReceipts); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"sendReadReceipts": input.SendReadReceipts})
+}

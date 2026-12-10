@@ -17,6 +17,7 @@ type MessageService interface {
 	ListConversationsUsecase(context.Context, string) ([]model.Conversation, error)
 	ListMessagesUsecase(context.Context, string, string) ([]model.Message, error)
 	SendMessageUsecase(context.Context, string, string, string) (model.Message, error)
+	ToggleReactionUsecase(context.Context, string, string, string) ([]model.MessageReaction, error)
 }
 
 type messageUsecase struct {
@@ -46,7 +47,28 @@ func (s *messageUsecase) ListMessagesUsecase(ctx context.Context, conversationID
 	if thread.BuyerID != userID && thread.SellerID != userID {
 		return nil, model.ErrForbidden
 	}
+	if err := s.repository.MarkMessagesReadDAO(ctx, conversationID, userID); err != nil {
+		return nil, err
+	}
 	return s.repository.ListMessagesDAO(ctx, conversationID)
+}
+
+var allowedReactionEmojis = map[string]bool{
+	"👍":  true,
+	"❤️": true,
+	"😊":  true,
+	"😂":  true,
+	"😮":  true,
+	"🙏":  true,
+}
+
+func (s *messageUsecase) ToggleReactionUsecase(ctx context.Context, messageID, userID, emoji string) ([]model.MessageReaction, error) {
+	messageID = strings.TrimSpace(messageID)
+	emoji = strings.TrimSpace(emoji)
+	if messageID == "" || (emoji != "" && !allowedReactionEmojis[emoji]) {
+		return nil, model.ErrInvalid
+	}
+	return s.repository.ToggleReactionDAO(ctx, messageID, userID, emoji)
 }
 
 func (s *messageUsecase) SendMessageUsecase(ctx context.Context, conversationID, senderID, text string) (model.Message, error) {

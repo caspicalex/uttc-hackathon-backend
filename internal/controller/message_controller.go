@@ -87,3 +87,24 @@ func (h *MessageHandler) SendMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusCreated, message)
 }
+
+
+func (h *MessageHandler) ToggleReaction(w http.ResponseWriter, r *http.Request) {
+	user, ok := middleware.UserFromContext(r.Context())
+	if !ok {
+		writeServiceError(w, model.ErrUnauthorized)
+		return
+	}
+	var input struct {
+		Emoji string `json:"emoji"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	reactions, err := h.messageService.ToggleReactionUsecase(r.Context(), r.PathValue("id"), user.ID, input.Emoji)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reactions": reactions})
+}

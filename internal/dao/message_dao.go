@@ -26,7 +26,7 @@ const conversationJoins = `
 	LEFT JOIN users message_sender ON message_sender.id = m.sender_id`
 
 const messageColumns = `
-	m.id, m.sender_id, sender.username, m.content, m.created_at,
+	m.id, m.sender_id, sender.username, m.content, m.created_at, m.read_at,
 	m.conversation_id, m.item_id, m.receiver_id`
 
 type MessageRepository interface {
@@ -35,6 +35,8 @@ type MessageRepository interface {
 	ListConversationsDAO(context.Context, string) ([]model.Conversation, error)
 	ListMessagesDAO(context.Context, string) ([]model.Message, error)
 	CreateMessageDAO(context.Context, model.Message) error
+	MarkMessagesReadDAO(context.Context, string, string) error
+	ToggleReactionDAO(context.Context, string, string, string) ([]model.MessageReaction, error)
 }
 
 type messageDAO struct {
@@ -164,20 +166,148 @@ func (r *messageDAO) ListMessagesDAO(ctx context.Context, conversationID string)
 	}
 	defer rows.Close()
 	messages := make([]model.Message, 0)
+	indexByID := make(map[string]int)
 	for rows.Next() {
 		var message model.Message
+		var readAt sql.NullTime
 		if err := rows.Scan(
-			&message.ID, &message.SenderID, &message.SenderUsername, &message.Text, &message.CreatedAt,
+			&message.ID, &message.SenderID, &message.SenderUsername, &message.Text, &message.CreatedAt, &readAt,
 			&message.ConversationID, &message.ProductID, &message.ReceiverID,
 		); err != nil {
 			return nil, fmt.Errorf("scan message: %w", err)
 		}
+		if readAt.Valid {
+			t := readAt.Time
+			message.ReadAt = &t
+		}
+		indexByID[message.ID] = len(messages)
 		messages = append(messages, message)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate messages: %w", err)
 	}
+	if len(messages) == 0 {
+		return messages, nil
+	}
+
+	reactionRows, err := r.db.QueryContext(ctx,
+		`SELECT r.message_id, r.user_id, r.emoji
+		FROM message_reactions r
+		JOIN messages m ON m.id = r.message_id
+		WHERE m.conversation_id = ?
+		ORDER BY r.created_at ASC`,
+		conversationID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list message reactions: %w", err)
+	}
+	defer reactionRows.Close()
+	for reactionRows.Next() {
+		var messageID, userID, emoji string
+		if err := reactionRows.Scan(&messageID, &userID, &emoji); err != nil {
+			return nil, fmt.Errorf("scan message reaction: %w", err)
+		}
+		if idx, ok := indexByID[messageID]; ok {
+			messages[idx].Reactions = append(messages[idx].Reactions, model.MessageReaction{
+				UserID: userID,
+				Emoji:  emoji,
+			})
+		}
+	}
+	if err := reactionRows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate message reactions: %w", err)
+	}
 	return messages, nil
+}
+
+func (r *messageDAO) MarkMessagesReadDAO(ctx context.Context, conversationID, receiverID string) error {
+	var sendReadReceipts bool
+	if err := r.db.QueryRowContext(ctx,
+		`SELECT send_read_receipts FROM users WHERE id = ?`,
+		receiverID,
+	).Scan(&sendReadReceipts); err != nil {
+		return fmt.Errorf("check read receipt preference: %w", err)
+	}
+	if !sendReadReceipts {
+		return nil
+	}
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE messages SET read_at = UTC_TIMESTAMP()
+		WHERE conversation_id = ? AND receiver_id = ? AND read_at IS NULL`,
+		conversationID, receiverID,
+	)
+	if err != nil {
+		return fmt.Errorf("mark messages read: %w", err)
+	}
+	return nil
+}
+
+func (r *messageDAO) ToggleReactionDAO(ctx context.Context, messageID, userID, emoji string) ([]model.MessageReaction, error) {
+	var buyerID, sellerID string
+	err := r.db.QueryRowContext(ctx,
+		`SELECT c.buyer_id, c.seller_id
+		FROM messages m
+		JOIN conversations c ON c.id = m.conversation_id
+		WHERE m.id = ?`,
+		messageID,
+	).Scan(&buyerID, &sellerID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, model.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find message for reaction: %w", err)
+	}
+	if userID != buyerID && userID != sellerID {
+		return nil, model.ErrForbidden
+	}
+
+	var existingEmoji string
+	err = r.db.QueryRowContext(ctx,
+		`SELECT emoji FROM message_reactions WHERE message_id = ? AND user_id = ?`,
+		messageID, userID,
+	).Scan(&existingEmoji)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("find existing reaction: %w", err)
+	}
+
+	if emoji == "" || (err == nil && existingEmoji == emoji) {
+		if _, err := r.db.ExecContext(ctx,
+			`DELETE FROM message_reactions WHERE message_id = ? AND user_id = ?`,
+			messageID, userID,
+		); err != nil {
+			return nil, fmt.Errorf("delete message reaction: %w", err)
+		}
+	} else {
+		if _, err := r.db.ExecContext(ctx,
+			`INSERT INTO message_reactions (message_id, user_id, emoji)
+			VALUES (?, ?, ?)
+			ON DUPLICATE KEY UPDATE emoji = VALUES(emoji), created_at = CURRENT_TIMESTAMP`,
+			messageID, userID, emoji,
+		); err != nil {
+			return nil, fmt.Errorf("upsert message reaction: %w", err)
+		}
+	}
+
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT user_id, emoji FROM message_reactions WHERE message_id = ? ORDER BY created_at ASC`,
+		messageID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list updated reactions: %w", err)
+	}
+	defer rows.Close()
+	reactions := make([]model.MessageReaction, 0)
+	for rows.Next() {
+		var reaction model.MessageReaction
+		if err := rows.Scan(&reaction.UserID, &reaction.Emoji); err != nil {
+			return nil, fmt.Errorf("scan updated reaction: %w", err)
+		}
+		reactions = append(reactions, reaction)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate updated reactions: %w", err)
+	}
+	return reactions, nil
 }
 
 func (r *messageDAO) CreateMessageDAO(ctx context.Context, message model.Message) error {

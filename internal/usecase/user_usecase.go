@@ -24,6 +24,8 @@ type UserService interface {
 	UpdateAvatarUsecase(context.Context, string, string) error
 	GetShippingAddressUsecase(context.Context, string) (model.ShippingAddress, error)
 	SaveShippingAddressUsecase(context.Context, string, model.ShippingAddress) error
+	GetReadReceiptsEnabledUsecase(context.Context, string) (bool, error)
+	UpdateReadReceiptsEnabledUsecase(context.Context, string, bool) error
 }
 
 type userUsecase struct {
@@ -128,4 +130,13 @@ func (s *userUsecase) SaveShippingAddressUsecase(ctx context.Context, userID str
 		return fmt.Errorf("save shipping address: %w", err)
 	}
 	return nil
+}
+
+
+func (s *userUsecase) GetReadReceiptsEnabledUsecase(ctx context.Context, userID string) (bool, error) {
+	return s.repository.GetReadReceiptsEnabledDAO(ctx, userID)
+}
+
+func (s *userUsecase) UpdateReadReceiptsEnabledUsecase(ctx context.Context, userID string, enabled bool) error {
+	return s.repository.UpdateReadReceiptsEnabledDAO(ctx, userID, enabled)
 }

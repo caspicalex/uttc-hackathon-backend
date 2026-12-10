@@ -32,7 +32,7 @@ MYSQL_OPTS=(
 
 # 1. Apply SQL migrations
 shopt -s nullglob
-SQL_MIGRATION_FILES=("$BACKEND_DIR"/migrations/00[1-9]_*.sql)
+SQL_MIGRATION_FILES=("$BACKEND_DIR"/migrations/00[0-9]_*.sql)
 if (( ${#SQL_MIGRATION_FILES[@]} == 0 )); then
   echo "No SQL migrations found in $BACKEND_DIR/migrations" >&2
   exit 1

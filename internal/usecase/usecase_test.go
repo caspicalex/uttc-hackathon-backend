@@ -79,6 +79,28 @@ func (r *testMessageRepository) CreateMessageDAO(context.Context, model.Message)
 	return nil
 }
 
+func (*testMessageRepository) MarkMessagesReadDAO(context.Context, string, string) error {
+	return nil
+}
+
+func (*testMessageRepository) ToggleReactionDAO(_ context.Context, _, userID, emoji string) ([]model.MessageReaction, error) {
+	if emoji == "" {
+		return []model.MessageReaction{}, nil
+	}
+	return []model.MessageReaction{{UserID: userID, Emoji: emoji}}, nil
+}
+
+func TestToggleReactionValidatesEmoji(t *testing.T) {
+	service := NewMessageService(&testMessageRepository{})
+	if _, err := service.ToggleReactionUsecase(context.Background(), "msg-1", "user-1", "invalid"); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("expected ErrInvalid for unsupported emoji, got %v", err)
+	}
+	reactions, err := service.ToggleReactionUsecase(context.Background(), "msg-1", "user-1", "😊")
+	if err != nil || len(reactions) != 1 || reactions[0].Emoji != "😊" {
+		t.Fatalf("unexpected reactions: %+v, err=%v", reactions, err)
+	}
+}
+
 func TestRegisterUserRejectsInvalidInputBeforeDatabaseAccess(t *testing.T) {
 	_, err := NewUserService(nil).RegisterUserUsecase(context.Background(), model.User{})
 	if !errors.Is(err, model.ErrInvalid) {

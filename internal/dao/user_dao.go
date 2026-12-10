@@ -19,6 +19,8 @@ type UserRepository interface {
 	UpdateAvatarDAO(context.Context, string, string) error
 	GetShippingAddressDAO(context.Context, string) (model.ShippingAddress, error)
 	SaveShippingAddressDAO(context.Context, string, model.ShippingAddress) error
+	GetReadReceiptsEnabledDAO(context.Context, string) (bool, error)
+	UpdateReadReceiptsEnabledDAO(context.Context, string, bool) error
 }
 
 type userDAO struct {
@@ -156,6 +158,33 @@ func (r *userDAO) SaveShippingAddressDAO(ctx context.Context, userID string, add
 	)
 	if err != nil {
 		return fmt.Errorf("save user shipping address: %w", err)
+	}
+	return nil
+}
+
+
+func (r *userDAO) GetReadReceiptsEnabledDAO(ctx context.Context, userID string) (bool, error) {
+	var enabled bool
+	err := r.db.QueryRowContext(ctx,
+		`SELECT send_read_receipts FROM users WHERE id = ?`,
+		userID,
+	).Scan(&enabled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, model.ErrNotFound
+	}
+	if err != nil {
+		return false, fmt.Errorf("select read receipt preference: %w", err)
+	}
+	return enabled, nil
+}
+
+func (r *userDAO) UpdateReadReceiptsEnabledDAO(ctx context.Context, userID string, enabled bool) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE users SET send_read_receipts = ? WHERE id = ?`,
+		enabled, userID,
+	)
+	if err != nil {
+		return fmt.Errorf("update read receipt preference: %w", err)
 	}
 	return nil
 }
