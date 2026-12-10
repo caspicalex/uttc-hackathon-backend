@@ -9,7 +9,9 @@
 - **アプリ名**: `nook`（ヌーク）
 - **コンセプト**: 「好きなものを、次の誰かへ。」—— ものと人をやさしくつなぐフリマアプリ
 - **主な価値提供**:
-  1. **かんたん・安心なフリマ体験**: 9大カテゴリ×43サブカテゴリの2段階検索、商品情報テーブル・公開コメント・出品者プロフィール＆フォロー、LINE風リアクション＆既読プライバシー設定付きDM。
+  1. **次世代AI検索 & かんたん・安心なフリマ体験**:
+     - Gemini Structured Outputs（厳密なホワイトリスト制約付き）による**自然文AI検索**（同義語・カテゴリ・予算展開＋関連度スコア順ソート）
+     - 9大カテゴリ×43サブカテゴリの2段階絞り込み、商品情報テーブル・公開コメント・出品者プロフィール＆フォロー、LINE風リアクション＆既読プライバシー設定付きDM。
   2. **AI（Gemini）による出品サポート**:
      - サブカテゴリ優先＋5件未満大カテゴリフォールバックの**価格相場ヒストグラム**による値付け支援
      - 商品情報からの説明文自動生成（雰囲気・文字数指定）
@@ -48,7 +50,8 @@ flowchart LR
 
 | パス | コンポーネント | 概要 |
 | --- | --- | --- |
-| `/` , `/browse` | `BrowsePage` | ヒーロー、9大カテゴリ＋サブカテゴリピル2段階絞り込み、キーワード検索（クエリ連動対応）、並び替え、商品グリッド、お気に入り |
+| `/` , `/browse` | `BrowsePage` | ヒーロー、9大カテゴリ＋サブカテゴリピル2段階絞り込み、上部検索窓（`⌘K`→`/items`遷移）、新着アイテム（最大20件）、「すべて見る」導線 |
+| `/items` | `ItemsCatalogPage` | **AI自然文検索**（`POST /api/ai/search` による関連度スコア順表示＋解釈バナー）、2段階カテゴリ絞り込み、並び替え、24件ページネーション |
 | `/products/:id` , `/purchase/:id` | `ProductPage` | 複数画像ギャラリー、購入ボタン、非公開DMボタン、商品情報テーブル（カテゴリパンくず付き）、出品者カード、公開コメント欄 |
 | `/users/:id` | `PublicProfilePage` | 公開出品者プロフィール（評価・出品数・フォロワー数・フォローボタン・販売中のみ表示＆カテゴリ絞り込み付き出品一覧） |
 | `/purchase/complete/:id` | `PurchaseCompletePage` | 購入完了画面・取引メッセージ開始導線 |
@@ -94,6 +97,7 @@ flowchart LR
 | `POST /api/ai/description` | 必要 | Gemini による商品説明文自動生成 |
 | `POST /api/ai/listing-chat` | 必要 | Gemini による出品相談チャット |
 | `POST /api/ai/moderate-product` | 必要 | Gemini によるマルチモーダル禁止商品チェック |
+| `POST /api/ai/search` | 不要 | Gemini Structured Outputs による検索意図解析（厳密なカテゴリ/サブカテゴリ制約＋同義語・価格帯抽出） |
 | `POST /api/chat` | 不要 | サイト案内チャットボット（`site-guide.md` 参照＋遷移アクション提案） |
 
 ---
@@ -101,6 +105,128 @@ flowchart LR
 ## 5. データベース設計概要
 
 ID には時系列ソート可能な **ULID（`CHAR(26)`）** を採用しています。
+
+```mermaid
+erDiagram
+    users ||--o{ sessions : "has"
+    users ||--o| user_addresses : "has"
+    users ||--o{ user_follows : "follower"
+    users ||--o{ user_follows : "followee"
+    users ||--o{ items : "sells"
+    users ||--o{ item_comments : "writes"
+    users ||--o{ likes : "likes"
+    users ||--o{ purchases : "buys"
+    users ||--o{ conversations : "buyer_or_seller"
+    users ||--o{ messages : "sends_or_receives"
+    users ||--o{ message_reactions : "reacts"
+    users ||--o{ size_estimations : "requests"
+
+    items ||--o{ item_images : "has"
+    items ||--o{ item_comments : "has"
+    items ||--o{ likes : "liked_by"
+    items ||--o| purchases : "sold_as"
+    items ||--o{ conversations : "discussed_in"
+    items ||--o{ messages : "related_to"
+    items ||--o{ size_estimations : "measured_by"
+
+    conversations ||--o{ messages : "contains"
+    messages ||--o{ message_reactions : "has"
+
+    users {
+        CHAR_26 id PK
+        VARCHAR_100 username
+        VARCHAR_255 email UK
+        VARCHAR_255 password_hash
+        MEDIUMTEXT avatar_data
+        BOOLEAN send_read_receipts
+        DATETIME created_at
+    }
+    sessions {
+        CHAR_64 token_hash PK
+        CHAR_26 user_id FK
+        DATETIME expires_at
+    }
+    user_addresses {
+        CHAR_26 user_id PK
+        VARCHAR_100 recipient_name
+        VARCHAR_8 postal_code
+        VARCHAR_20 prefecture
+        VARCHAR_100 city
+        VARCHAR_255 address_line1
+        VARCHAR_20 phone_number
+    }
+    user_follows {
+        CHAR_26 follower_id PK
+        CHAR_26 followee_id PK
+        DATETIME created_at
+    }
+    items {
+        CHAR_26 id PK
+        CHAR_26 seller_id FK
+        VARCHAR_255 title
+        INT price
+        TEXT details
+        VARCHAR_100 category
+        VARCHAR_100 subcategory
+        VARCHAR_30 quality
+        VARCHAR_20 sold_status
+        DATETIME created_at
+    }
+    item_images {
+        CHAR_26 id PK
+        CHAR_26 item_id FK
+        VARCHAR_2048 image_path
+        INT display_order
+    }
+    item_comments {
+        CHAR_26 id PK
+        CHAR_26 item_id FK
+        CHAR_26 user_id FK
+        TEXT content
+        DATETIME created_at
+    }
+    likes {
+        CHAR_26 user_id PK
+        CHAR_26 item_id PK
+    }
+    purchases {
+        CHAR_26 id PK
+        CHAR_26 buyer_id FK
+        CHAR_26 item_id UK
+        INT purchase_price
+        DATETIME created_at
+    }
+    conversations {
+        CHAR_26 id PK
+        CHAR_26 item_id FK
+        CHAR_26 buyer_id FK
+        CHAR_26 seller_id FK
+        DATETIME created_at
+    }
+    messages {
+        CHAR_26 id PK
+        CHAR_26 conversation_id FK
+        CHAR_26 item_id FK
+        CHAR_26 sender_id FK
+        CHAR_26 receiver_id FK
+        TEXT content
+        DATETIME read_at
+        DATETIME created_at
+    }
+    message_reactions {
+        CHAR_26 message_id PK
+        CHAR_26 user_id PK
+        VARCHAR_16 emoji
+    }
+    size_estimations {
+        CHAR_26 id PK
+        CHAR_26 user_id FK
+        CHAR_26 item_id FK
+        DECIMAL length_mm
+        DECIMAL width_mm
+        DECIMAL confidence
+    }
+```
 
 - **`users`**: ユーザー基本情報、`password_hash`（bcrypt）、`avatar_data`、`send_read_receipts`（既読通知 ON/OFF）
 - **`sessions`**: セッショントークンの SHA-256 ハッシュ、有効期限（7日間）
@@ -128,9 +254,10 @@ ID には時系列ソート可能な **ULID（`CHAR(26)`）** を採用してい
 3. **LINE風メッセージ体験とプライバシー配慮**
    - 6種類のリアクションアイコン（👍 ❤️ 😊 😂 😮 🙏）による手軽な応答と、送信側への「既読」表示。
    - `/profile/settings` から「既読を相手に伝える」ON/OFF を DB 永続化で切り替え可能。
-4. **一貫したデザインシステムとレスポンシブ設計**
+4. **安全なAI検索アーキテクチャと一貫したデザインシステム**
+   - AI に生 SQL を書かせず、厳密なホワイトリスト制約付きの JSON 構造化出力（`POST /api/ai/search`）→ スコアリング検索にすることで、SQLインジェクション・ハルシネーションを完全防止しつつ「服」→「ドレス・パンツ・シャツ」等の自然文検索を実現。
    - 7段階の余白トークン（`--space-1`〜`--space-7`）・5段階の文字サイズ・純黒／純白を避けたグリーン系ニュートラル配色でライト／ダーク両モードを統一。
-   - 異常系（ローディング・エラー・空状態）を全画面で網羅。
+   - 異常系（ローディング・エラー・空状態・404/500ページ・アクションエラーの画面下部トースト通知）を全画面で網羅。
 
 ---
 
