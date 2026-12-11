@@ -3,11 +3,13 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/oklog/ulid/v2"
+	"uttc/hackathon/internal/ai"
 	"uttc/hackathon/internal/dao"
 	"uttc/hackathon/internal/model"
 )
@@ -98,5 +100,79 @@ func (s *messageUsecase) SendMessageUsecase(ctx context.Context, conversationID,
 	if err := s.repository.CreateMessageDAO(ctx, message); err != nil {
 		return model.Message{}, fmt.Errorf("send message: %w", err)
 	}
+
+	autoReply := s.maybeGenerateAutoReply(ctx, conversationID, thread.ProductID, senderID, receiverID, text)
+	if autoReply != nil {
+		message.AutoReply = autoReply
+	}
 	return message, nil
+}
+
+func (s *messageUsecase) maybeGenerateAutoReply(
+	ctx context.Context,
+	conversationID, productID, senderID, receiverID, incomingText string,
+) *model.Message {
+	replyCtx, err := s.repository.GetDMAutoReplyContextDAO(ctx, conversationID, productID, receiverID)
+	if err != nil {
+		log.Printf("[DM_AI] load context failed: %v", err)
+		return nil
+	}
+	if !replyCtx.ReceiverPrefs.AIAutoReplyEnabled {
+		return nil
+	}
+
+	history := make([]ai.ChatMessage, 0, len(replyCtx.RecentMessages))
+	for _, m := range replyCtx.RecentMessages {
+		role := "user"
+		if m.SenderID == receiverID {
+			role = "assistant"
+		}
+		history = append(history, ai.ChatMessage{Role: role, Content: m.Text})
+	}
+
+	aiInput := ai.DMAutoReplyInput{
+		ProductTitle:           replyCtx.ProductTitle,
+		ProductPrice:           replyCtx.ProductPrice,
+		ProductDetails:         replyCtx.ProductDetails,
+		ReceiverUsername:       replyCtx.ReceiverUsername,
+		ShareScheduleEnabled:   replyCtx.ReceiverPrefs.AIShareScheduleEnabled,
+		ScheduleNote:           replyCtx.ReceiverPrefs.AIScheduleNote,
+		FAQNote:                replyCtx.ReceiverPrefs.AIFAQNote,
+		NoPets:                 replyCtx.ReceiverPrefs.NoPets,
+		NonSmoker:              replyCtx.ReceiverPrefs.NonSmoker,
+		InstantBuyPolicy:       replyCtx.ReceiverPrefs.InstantBuyPolicy,
+		PriceNegotiationPolicy: replyCtx.ReceiverPrefs.PriceNegotiationPolicy,
+		History:                history,
+		IncomingMessage:        incomingText,
+	}
+
+	replyText, err := ai.NewVertexGenerator().GenerateDMAutoReply(ctx, aiInput)
+	if err != nil {
+		log.Printf("[DM_AI] vertex generation failed, using fallback: %v", err)
+		replyText = ai.BuildFallbackDMAutoReply(aiInput)
+	}
+	replyText = strings.TrimSpace(replyText)
+	if replyText == "" {
+		return nil
+	}
+	if utf8.RuneCountInString(replyText) > 2000 {
+		replyText = string([]rune(replyText)[:2000])
+	}
+
+	autoMsg := model.Message{
+		ID:             ulid.Make().String(),
+		ConversationID: conversationID,
+		ProductID:      productID,
+		SenderID:       receiverID,
+		SenderUsername: replyCtx.ReceiverUsername,
+		ReceiverID:     senderID,
+		Text:           replyText,
+		CreatedAt:      time.Now().UTC().Add(time.Second),
+		IsAIGenerated:  true,
+	}
+	if err := s.repository.CreateMessageDAO(ctx, autoMsg); err != nil {
+		log.Printf("[DM_AI] save auto-reply failed: %v", err)
+		return nil
+	}
+	return &autoMsg
 }

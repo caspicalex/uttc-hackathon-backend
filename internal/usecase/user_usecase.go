@@ -26,6 +26,8 @@ type UserService interface {
 	SaveShippingAddressUsecase(context.Context, string, model.ShippingAddress) error
 	GetReadReceiptsEnabledUsecase(context.Context, string) (bool, error)
 	UpdateReadReceiptsEnabledUsecase(context.Context, string, bool) error
+	GetUserPreferencesUsecase(context.Context, string) (model.UserPreferences, error)
+	UpdateUserPreferencesUsecase(context.Context, string, model.UserPreferences) (model.UserPreferences, error)
 }
 
 type userUsecase struct {
@@ -139,4 +141,18 @@ func (s *userUsecase) GetReadReceiptsEnabledUsecase(ctx context.Context, userID 
 
 func (s *userUsecase) UpdateReadReceiptsEnabledUsecase(ctx context.Context, userID string, enabled bool) error {
 	return s.repository.UpdateReadReceiptsEnabledDAO(ctx, userID, enabled)
+}
+
+func (s *userUsecase) GetUserPreferencesUsecase(ctx context.Context, userID string) (model.UserPreferences, error) {
+	return s.repository.GetUserPreferencesDAO(ctx, userID)
+}
+
+func (s *userUsecase) UpdateUserPreferencesUsecase(ctx context.Context, userID string, prefs model.UserPreferences) (model.UserPreferences, error) {
+	if err := prefs.Validate(); err != nil {
+		return model.UserPreferences{}, fmt.Errorf("%w: %s", model.ErrInvalid, err)
+	}
+	if err := s.repository.UpdateUserPreferencesDAO(ctx, userID, prefs); err != nil {
+		return model.UserPreferences{}, err
+	}
+	return prefs, nil
 }

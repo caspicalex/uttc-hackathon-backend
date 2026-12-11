@@ -109,6 +109,10 @@ func (*testMessageRepository) ToggleReactionDAO(_ context.Context, _, userID, em
 	return []model.MessageReaction{{UserID: userID, Emoji: emoji}}, nil
 }
 
+func (*testMessageRepository) GetDMAutoReplyContextDAO(context.Context, string, string, string) (model.DMAutoReplyContext, error) {
+	return model.DMAutoReplyContext{}, nil
+}
+
 func TestToggleReactionValidatesEmoji(t *testing.T) {
 	service := NewMessageService(&testMessageRepository{})
 	if _, err := service.ToggleReactionUsecase(context.Background(), "msg-1", "user-1", "invalid"); !errors.Is(err, model.ErrInvalid) {

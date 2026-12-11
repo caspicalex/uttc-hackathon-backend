@@ -9,7 +9,57 @@ import (
 	"strings"
 )
 
-const maxAvatarDataSize = 256 << 10
+const (
+	maxAvatarDataSize = 256 << 10
+
+	PolicyUnset = "unset"
+	PolicyOK    = "ok"
+	PolicyNG    = "ng"
+)
+
+type UserPreferences struct {
+	SendReadReceipts       bool   `json:"sendReadReceipts"`
+	AIAutoReplyEnabled     bool   `json:"aiAutoReplyEnabled"`
+	AIShareScheduleEnabled bool   `json:"aiShareScheduleEnabled"`
+	AIScheduleNote         string `json:"aiScheduleNote"`
+	AIFAQNote              string `json:"aiFaqNote"`
+	NoPets                 bool   `json:"noPets"`
+	NonSmoker              bool   `json:"nonSmoker"`
+	InstantBuyPolicy       string `json:"instantBuyPolicy"`
+	PriceNegotiationPolicy string `json:"priceNegotiationPolicy"`
+}
+
+func normalizePolicy(value string) (string, error) {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return PolicyUnset, nil
+	}
+	switch trimmed {
+	case PolicyUnset, PolicyOK, PolicyNG:
+		return trimmed, nil
+	default:
+		return "", errors.New("invalid policy value")
+	}
+}
+
+func (p *UserPreferences) Validate() error {
+	p.AIScheduleNote = strings.TrimSpace(p.AIScheduleNote)
+	p.AIFAQNote = strings.TrimSpace(p.AIFAQNote)
+	if len([]rune(p.AIScheduleNote)) > 500 {
+		return errors.New("aiScheduleNote is too long")
+	}
+	if len([]rune(p.AIFAQNote)) > 500 {
+		return errors.New("aiFaqNote is too long")
+	}
+	var err error
+	if p.InstantBuyPolicy, err = normalizePolicy(p.InstantBuyPolicy); err != nil {
+		return errors.New("invalid instantBuyPolicy")
+	}
+	if p.PriceNegotiationPolicy, err = normalizePolicy(p.PriceNegotiationPolicy); err != nil {
+		return errors.New("invalid priceNegotiationPolicy")
+	}
+	return nil
+}
 
 type User struct {
 	ID           string `json:"id"`

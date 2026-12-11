@@ -5,13 +5,26 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"uttc/hackathon/internal/model"
 )
 
+const onlineWindow = 5 * time.Minute
+
+func isRecentlyActive(lastActive sql.NullTime) bool {
+	if !lastActive.Valid {
+		return false
+	}
+	return time.Since(lastActive.Time.UTC()) <= onlineWindow
+}
+
 const conversationColumns = `
 	c.id, c.item_id, c.buyer_id, buyer.username, c.seller_id, seller.username,
-	m.id, m.sender_id, message_sender.username, m.content, m.created_at,
+	buyer.last_active_at, seller.last_active_at,
+	buyer.ai_auto_reply_enabled, seller.ai_auto_reply_enabled,
+	buyer.ai_share_schedule_enabled, seller.ai_share_schedule_enabled,
+	m.id, m.sender_id, message_sender.username, m.content, m.created_at, m.is_ai_generated,
 	m.conversation_id, m.item_id, m.receiver_id`
 
 const conversationJoins = `
@@ -26,7 +39,7 @@ const conversationJoins = `
 	LEFT JOIN users message_sender ON message_sender.id = m.sender_id`
 
 const messageColumns = `
-	m.id, m.sender_id, sender.username, m.content, m.created_at, m.read_at,
+	m.id, m.sender_id, sender.username, m.content, m.created_at, m.read_at, m.is_ai_generated,
 	m.conversation_id, m.item_id, m.receiver_id`
 
 type MessageRepository interface {
@@ -37,6 +50,7 @@ type MessageRepository interface {
 	CreateMessageDAO(context.Context, model.Message) error
 	MarkMessagesReadDAO(context.Context, string, string) error
 	ToggleReactionDAO(context.Context, string, string, string) ([]model.MessageReaction, error)
+	GetDMAutoReplyContextDAO(context.Context, string, string, string) (model.DMAutoReplyContext, error)
 }
 
 type messageDAO struct {
@@ -86,7 +100,10 @@ func (r *messageDAO) CreateOrGetConversationDAO(
 }
 
 func (r *messageDAO) FindConversationDAO(ctx context.Context, conversationID, itemID, buyerID string) (model.Conversation, error) {
-	query := `SELECT c.id, c.item_id, c.buyer_id, buyer.username, c.seller_id, seller.username
+	query := `SELECT c.id, c.item_id, c.buyer_id, buyer.username, c.seller_id, seller.username,
+		buyer.last_active_at, seller.last_active_at,
+		buyer.ai_auto_reply_enabled, seller.ai_auto_reply_enabled,
+		buyer.ai_share_schedule_enabled, seller.ai_share_schedule_enabled
 		FROM conversations c
 		JOIN users buyer ON buyer.id = c.buyer_id
 		JOIN users seller ON seller.id = c.seller_id`
@@ -99,8 +116,12 @@ func (r *messageDAO) FindConversationDAO(ctx context.Context, conversationID, it
 		args = append(args, itemID, buyerID)
 	}
 	var thread model.Conversation
+	var buyerLastActive, sellerLastActive sql.NullTime
 	err := r.db.QueryRowContext(ctx, query, args...).Scan(
 		&thread.ID, &thread.ProductID, &thread.BuyerID, &thread.BuyerUsername, &thread.SellerID, &thread.SellerUsername,
+		&buyerLastActive, &sellerLastActive,
+		&thread.BuyerAIAutoReplyEnabled, &thread.SellerAIAutoReplyEnabled,
+		&thread.BuyerAIShareScheduleEnabled, &thread.SellerAIShareScheduleEnabled,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.Conversation{}, model.ErrNotFound
@@ -108,6 +129,8 @@ func (r *messageDAO) FindConversationDAO(ctx context.Context, conversationID, it
 	if err != nil {
 		return model.Conversation{}, fmt.Errorf("get conversation: %w", err)
 	}
+	thread.BuyerOnline = isRecentlyActive(buyerLastActive)
+	thread.SellerOnline = isRecentlyActive(sellerLastActive)
 	thread.Messages = []model.Message{}
 	return thread, nil
 }
@@ -126,21 +149,28 @@ func (r *messageDAO) ListConversationsDAO(ctx context.Context, userID string) ([
 	threads := make([]model.Conversation, 0)
 	for rows.Next() {
 		var thread model.Conversation
+		var buyerLastActive, sellerLastActive sql.NullTime
 		var latestMessageID, senderID, senderName, content sql.NullString
 		var createdAt sql.NullTime
+		var isAIGenerated sql.NullBool
 		var messageConversationID, messageItemID, receiverID sql.NullString
 		if err := rows.Scan(
 			&thread.ID, &thread.ProductID, &thread.BuyerID, &thread.BuyerUsername, &thread.SellerID, &thread.SellerUsername,
-			&latestMessageID, &senderID, &senderName, &content, &createdAt,
+			&buyerLastActive, &sellerLastActive,
+			&thread.BuyerAIAutoReplyEnabled, &thread.SellerAIAutoReplyEnabled,
+			&thread.BuyerAIShareScheduleEnabled, &thread.SellerAIShareScheduleEnabled,
+			&latestMessageID, &senderID, &senderName, &content, &createdAt, &isAIGenerated,
 			&messageConversationID, &messageItemID, &receiverID,
 		); err != nil {
 			return nil, fmt.Errorf("scan conversation: %w", err)
 		}
+		thread.BuyerOnline = isRecentlyActive(buyerLastActive)
+		thread.SellerOnline = isRecentlyActive(sellerLastActive)
 		thread.Messages = []model.Message{}
 		if latestMessageID.Valid {
 			thread.Messages = append(thread.Messages, model.Message{
 				ID: latestMessageID.String, SenderID: senderID.String, SenderUsername: senderName.String,
-				Text: content.String, CreatedAt: createdAt.Time,
+				Text: content.String, CreatedAt: createdAt.Time, IsAIGenerated: isAIGenerated.Bool,
 				ConversationID: messageConversationID.String, ProductID: messageItemID.String,
 				ReceiverID: receiverID.String,
 			})
@@ -171,7 +201,7 @@ func (r *messageDAO) ListMessagesDAO(ctx context.Context, conversationID string)
 		var message model.Message
 		var readAt sql.NullTime
 		if err := rows.Scan(
-			&message.ID, &message.SenderID, &message.SenderUsername, &message.Text, &message.CreatedAt, &readAt,
+			&message.ID, &message.SenderID, &message.SenderUsername, &message.Text, &message.CreatedAt, &readAt, &message.IsAIGenerated,
 			&message.ConversationID, &message.ProductID, &message.ReceiverID,
 		); err != nil {
 			return nil, fmt.Errorf("scan message: %w", err)
@@ -313,14 +343,69 @@ func (r *messageDAO) ToggleReactionDAO(ctx context.Context, messageID, userID, e
 func (r *messageDAO) CreateMessageDAO(ctx context.Context, message model.Message) error {
 	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO messages
-		(id, conversation_id, item_id, sender_id, receiver_id, content)
-		VALUES (?, ?, ?, ?, ?, ?)`,
-		message.ID, message.ConversationID, message.ProductID, message.SenderID, message.ReceiverID, message.Text,
+		(id, conversation_id, item_id, sender_id, receiver_id, content, is_ai_generated)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		message.ID, message.ConversationID, message.ProductID, message.SenderID, message.ReceiverID, message.Text, message.IsAIGenerated,
 	)
 	if err != nil {
 		return fmt.Errorf("insert message: %w", err)
 	}
 	return nil
+}
+
+func (r *messageDAO) GetDMAutoReplyContextDAO(
+	ctx context.Context,
+	conversationID, itemID, receiverID string,
+) (model.DMAutoReplyContext, error) {
+	var out model.DMAutoReplyContext
+	var scheduleNote, faqNote sql.NullString
+	err := r.db.QueryRowContext(ctx,
+		`SELECT username, send_read_receipts, ai_auto_reply_enabled, ai_share_schedule_enabled,
+			ai_schedule_note, ai_faq_note,
+			no_pets, non_smoker, instant_buy_policy, price_negotiation_policy
+		FROM users WHERE id = ?`,
+		receiverID,
+	).Scan(
+		&out.ReceiverUsername,
+		&out.ReceiverPrefs.SendReadReceipts,
+		&out.ReceiverPrefs.AIAutoReplyEnabled,
+		&out.ReceiverPrefs.AIShareScheduleEnabled,
+		&scheduleNote,
+		&faqNote,
+		&out.ReceiverPrefs.NoPets,
+		&out.ReceiverPrefs.NonSmoker,
+		&out.ReceiverPrefs.InstantBuyPolicy,
+		&out.ReceiverPrefs.PriceNegotiationPolicy,
+	)
+	if err != nil {
+		return model.DMAutoReplyContext{}, fmt.Errorf("load auto-reply receiver preferences: %w", err)
+	}
+	if scheduleNote.Valid {
+		out.ReceiverPrefs.AIScheduleNote = scheduleNote.String
+	}
+	if faqNote.Valid {
+		out.ReceiverPrefs.AIFAQNote = faqNote.String
+	}
+	if !out.ReceiverPrefs.AIAutoReplyEnabled {
+		return out, nil
+	}
+
+	var details sql.NullString
+	if err := r.db.QueryRowContext(ctx,
+		`SELECT title, price, details FROM items WHERE id = ?`,
+		itemID,
+	).Scan(&out.ProductTitle, &out.ProductPrice, &details); err == nil && details.Valid {
+		out.ProductDetails = details.String
+	}
+
+	messages, err := r.ListMessagesDAO(ctx, conversationID)
+	if err == nil {
+		if len(messages) > 8 {
+			messages = messages[len(messages)-8:]
+		}
+		out.RecentMessages = messages
+	}
+	return out, nil
 }
 
 func ensureConversationTx(ctx context.Context, tx *sql.Tx, conversationID, itemID, buyerID, sellerID string) error {

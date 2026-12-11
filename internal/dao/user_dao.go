@@ -21,6 +21,8 @@ type UserRepository interface {
 	SaveShippingAddressDAO(context.Context, string, model.ShippingAddress) error
 	GetReadReceiptsEnabledDAO(context.Context, string) (bool, error)
 	UpdateReadReceiptsEnabledDAO(context.Context, string, bool) error
+	GetUserPreferencesDAO(context.Context, string) (model.UserPreferences, error)
+	UpdateUserPreferencesDAO(context.Context, string, model.UserPreferences) error
 }
 
 type userDAO struct {
@@ -92,6 +94,7 @@ func (r *userDAO) FindBySessionHashDAO(ctx context.Context, tokenHash string) (m
 	if err != nil {
 		return model.User{}, fmt.Errorf("select session user: %w", err)
 	}
+	_, _ = r.db.ExecContext(ctx, `UPDATE users SET last_active_at = UTC_TIMESTAMP() WHERE id = ?`, user.ID)
 	return user, nil
 }
 
@@ -185,6 +188,71 @@ func (r *userDAO) UpdateReadReceiptsEnabledDAO(ctx context.Context, userID strin
 	)
 	if err != nil {
 		return fmt.Errorf("update read receipt preference: %w", err)
+	}
+	return nil
+}
+
+func (r *userDAO) GetUserPreferencesDAO(ctx context.Context, userID string) (model.UserPreferences, error) {
+	var prefs model.UserPreferences
+	var scheduleNote, faqNote sql.NullString
+	err := r.db.QueryRowContext(ctx,
+		`SELECT send_read_receipts, ai_auto_reply_enabled, ai_share_schedule_enabled,
+			ai_schedule_note, ai_faq_note,
+			no_pets, non_smoker, instant_buy_policy, price_negotiation_policy
+		FROM users WHERE id = ?`,
+		userID,
+	).Scan(
+		&prefs.SendReadReceipts,
+		&prefs.AIAutoReplyEnabled,
+		&prefs.AIShareScheduleEnabled,
+		&scheduleNote,
+		&faqNote,
+		&prefs.NoPets,
+		&prefs.NonSmoker,
+		&prefs.InstantBuyPolicy,
+		&prefs.PriceNegotiationPolicy,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.UserPreferences{}, model.ErrNotFound
+	}
+	if err != nil {
+		return model.UserPreferences{}, fmt.Errorf("select user preferences: %w", err)
+	}
+	if scheduleNote.Valid {
+		prefs.AIScheduleNote = scheduleNote.String
+	}
+	if faqNote.Valid {
+		prefs.AIFAQNote = faqNote.String
+	}
+	return prefs, nil
+}
+
+func (r *userDAO) UpdateUserPreferencesDAO(ctx context.Context, userID string, prefs model.UserPreferences) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE users SET
+			send_read_receipts = ?,
+			ai_auto_reply_enabled = ?,
+			ai_share_schedule_enabled = ?,
+			ai_schedule_note = NULLIF(?, ''),
+			ai_faq_note = NULLIF(?, ''),
+			no_pets = ?,
+			non_smoker = ?,
+			instant_buy_policy = ?,
+			price_negotiation_policy = ?
+		WHERE id = ?`,
+		prefs.SendReadReceipts,
+		prefs.AIAutoReplyEnabled,
+		prefs.AIShareScheduleEnabled,
+		prefs.AIScheduleNote,
+		prefs.AIFAQNote,
+		prefs.NoPets,
+		prefs.NonSmoker,
+		prefs.InstantBuyPolicy,
+		prefs.PriceNegotiationPolicy,
+		userID,
+	)
+	if err != nil {
+		return fmt.Errorf("update user preferences: %w", err)
 	}
 	return nil
 }

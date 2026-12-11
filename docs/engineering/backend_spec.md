@@ -26,7 +26,7 @@ internal/
   ai/                  # Vertex AI (Gemini) REST クライアント・プロンプト・構造化出力パーサ
   storage/             # Google Cloud Storage 画像アップロードクライアント
 docs/                  # 設計仕様書 + //go:embed されるサイトガイド
-migrations/            # MySQL DDL マイグレーション（001〜009）
+migrations/            # MySQL DDL マイグレーション（001〜010）
 ```
 
 ---

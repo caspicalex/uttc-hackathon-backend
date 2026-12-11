@@ -31,10 +31,56 @@ func (s *aiUsecase) GenerateDescriptionUsecase(
 ) (string, error) {
 	title = strings.TrimSpace(title)
 	category = strings.TrimSpace(category)
+	options.Subcategory = strings.TrimSpace(options.Subcategory)
 	if title == "" || category == "" || utf8.RuneCountInString(title) > 255 ||
-		utf8.RuneCountInString(category) > 100 || utf8.RuneCountInString(quality) > 30 {
+		utf8.RuneCountInString(category) > 100 || utf8.RuneCountInString(quality) > 30 ||
+		utf8.RuneCountInString(options.Subcategory) > 100 {
 		return "", model.ErrInvalid
 	}
+
+	isStructured := options.Style == "structured" || len(options.Details) > 0 || len(options.SellerNotes) > 0 ||
+		(options.Style == "" && options.CharacterLimit == 0)
+
+	if isStructured {
+		options.Style = "structured"
+		if len(options.Details) > 20 || len(options.SellerNotes) > 10 {
+			return "", model.ErrInvalid
+		}
+		cleanedDetails := make(map[string]string, len(options.Details))
+		for k, v := range options.Details {
+			k = strings.TrimSpace(k)
+			v = strings.TrimSpace(v)
+			if k == "" || v == "" {
+				continue
+			}
+			if utf8.RuneCountInString(k) > 60 || utf8.RuneCountInString(v) > 300 {
+				return "", model.ErrInvalid
+			}
+			cleanedDetails[k] = v
+		}
+		options.Details = cleanedDetails
+		cleanedNotes := make([]string, 0, len(options.SellerNotes))
+		for _, note := range options.SellerNotes {
+			note = strings.TrimSpace(note)
+			if note == "" {
+				continue
+			}
+			if utf8.RuneCountInString(note) > 120 {
+				return "", model.ErrInvalid
+			}
+			cleanedNotes = append(cleanedNotes, note)
+		}
+		options.SellerNotes = cleanedNotes
+		description, err := ai.NewVertexGenerator().GenerateDescription(ctx, title, category, quality, options)
+		if err != nil {
+			return "", fmt.Errorf("%w: %w", model.ErrUpstream, err)
+		}
+		if utf8.RuneCountInString(description) > 2000 {
+			description = string([]rune(description)[:2000])
+		}
+		return description, nil
+	}
+
 	if options.Style == "" {
 		options.Style = "friendly"
 	}

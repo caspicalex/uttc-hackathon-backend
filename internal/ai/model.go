@@ -8,6 +8,25 @@ type Image struct {
 type DescriptionOptions struct {
 	Style          string
 	CharacterLimit int
+	Subcategory    string
+	Details        map[string]string
+	SellerNotes    []string
+}
+
+type DMAutoReplyInput struct {
+	ProductTitle           string
+	ProductPrice           int
+	ProductDetails         string
+	ReceiverUsername       string
+	ShareScheduleEnabled   bool
+	ScheduleNote           string
+	FAQNote                string
+	NoPets                 bool
+	NonSmoker              bool
+	InstantBuyPolicy       string
+	PriceNegotiationPolicy string
+	History                []ChatMessage
+	IncomingMessage        string
 }
 
 type ChatMessage struct {

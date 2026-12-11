@@ -18,13 +18,13 @@
 | `GET` | `/api/products/price-histogram` | 不要 | カテゴリ/サブカテゴリ別価格相場ヒストグラム取得 |
 | `GET` | `/api/products/{id}` | 不要 | 商品詳細取得（複数画像含む） |
 | `POST` | `/api/products` | 必要 | 商品出品 |
-| `POST` | `/api/products/{id}/purchase` | 必要 | 商品購入（在庫ロック・購入履歴・取引スレッド生成） |
+| `POST` | `/api/products/{id}/purchase` | 必要 | 商品購入（在庫ロック・購入履歴・取引スレッド生成。出品者のAI自動応答ON時はお礼メッセージを自動送信） |
 | `POST` | `/api/products/{id}/like` | 必要 | お気に入り（いいね）登録（冪等） |
 | `DELETE` | `/api/products/{id}/like` | 必要 | お気に入り（いいね）解除（冪等） |
 | `GET` | `/api/products/{id}/comments` | 不要 | 公開コメント一覧取得 |
 | `POST` | `/api/products/{id}/comments` | 必要 | 公開コメント投稿 |
 | `POST` | `/api/uploads/images` | 必要 | 商品画像アップロード（GCS） |
-| `GET` | `/api/users/{id}` | 任意 | 公開出品者プロフィール・出品一覧取得 |
+| `GET` | `/api/users/{id}` | 任意 | 公開出品者プロフィール・公開バッジ（ペット/喫煙/即購入/値下げ）・出品一覧取得（AI自動応答ON/OFFは非公開） |
 | `POST` | `/api/users/{id}/follow` | 必要 | 出品者フォロー（冪等） |
 | `DELETE` | `/api/users/{id}/follow` | 必要 | 出品者フォロー解除（冪等） |
 | `GET` | `/api/me/products` | 必要 | 自分の出品商品一覧 |
@@ -33,14 +33,14 @@
 | `PUT` | `/api/me/avatar` | 必要 | プロフィール画像（Data URL）更新・削除 |
 | `GET` | `/api/me/address` | 必要 | お届け先住所取得 |
 | `PUT` | `/api/me/address` | 必要 | お届け先住所登録・更新 |
-| `GET` | `/api/me/preferences` | 必要 | ユーザー設定取得（`sendReadReceipts`） |
-| `PUT` | `/api/me/preferences` | 必要 | ユーザー設定更新 |
+| `GET` | `/api/me/preferences` | 必要 | ユーザー設定取得（既読通知・プロフィールバッジ・DM AI自動応答設定/日程メモ/FAQメモ） |
+| `PUT` | `/api/me/preferences` | 必要 | ユーザー設定更新（部分更新対応） |
 | `POST` | `/api/conversations` | 必要 | 商品に対する会話スレッド作成／既存取得 |
-| `GET` | `/api/conversations` | 必要 | 関与する会話一覧（出品者・購入者双方） |
-| `GET` | `/api/conversations/{id}/messages` | 必要 | 会話内メッセージ一覧（既読記録・リアクション付き） |
-| `POST` | `/api/conversations/{id}/messages` | 必要 | メッセージ送信 |
+| `GET` | `/api/conversations` | 必要 | 関与する会話一覧（相手のオンライン／離席状態・離席時AI案内フラグ付き） |
+| `GET` | `/api/conversations/{id}/messages` | 必要 | 会話内メッセージ一覧（既読記録・リアクション・`isAiGenerated`付き） |
+| `POST` | `/api/conversations/{id}/messages` | 必要 | メッセージ送信（受信者のAI自動応答ON時は `autoReply` を即座に生成・返却） |
 | `PUT` | `/api/messages/{id}/reaction` | 必要 | メッセージリアクション追加・変更・取消 |
-| `POST` | `/api/ai/description` | 必要 | Gemini による商品説明文自動生成 |
+| `POST` | `/api/ai/description` | 必要 | Gemini による9カテゴリ別構造化商品説明文生成（見出し形式・書籍フォーマット対応） |
 | `POST` | `/api/ai/listing-chat` | 必要 | Gemini による出品相談チャット |
 | `POST` | `/api/ai/moderate-product` | 必要 | Gemini によるマルチモーダル禁止商品判定 |
 | `POST` | `/api/ai/search` | 不要 | Gemini Structured Outputs による自然文検索意図解析 |

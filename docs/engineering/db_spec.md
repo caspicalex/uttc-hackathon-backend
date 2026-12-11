@@ -2,7 +2,7 @@
 
 本ドキュメントには SQL マイグレーションから自明でない設計意図・制約・インデックス戦略を記録する。
 
-- **Source of Truth**: `migrations/001_initial_schema.sql` 〜 `009_add_message_reactions_and_read_receipts.sql`, `internal/db/mysql.go`, `internal/dao/*.go`
+- **Source of Truth**: `migrations/001_initial_schema.sql` 〜 `010_add_dm_ai_and_profile_badges.sql`, `internal/db/mysql.go`, `internal/dao/*.go`
 - **関連ドキュメント**: [インデックス](../README.md) / [API仕様](api_spec.md) / [バックエンド設計](backend_spec.md) / [AI機能仕様](ai_spec.md)
 
 ---
@@ -49,7 +49,7 @@ erDiagram
 
 | テーブル | PK / 主要制約 | 役割・設計上の注意点 |
 | --- | --- | --- |
-| `users` | `PK(id)`, `UNIQUE(email)` | ユーザー基本情報。`password_hash` は bcrypt、`avatar_data` は Data URL (`MEDIUMTEXT`)、`send_read_receipts` で既読送信のプライバシー設定を保持。 |
+| `users` | `PK(id)`, `UNIQUE(email)` | ユーザー基本情報。`password_hash` は bcrypt、`avatar_data` は Data URL (`MEDIUMTEXT`)、`send_read_receipts` で既読送信設定、プロフィールバッジ（`no_pets`, `non_smoker`, `instant_buy_policy`, `price_negotiation_policy`）、DM AI自動応答設定（`ai_auto_reply_enabled`, `ai_share_schedule_enabled`, `ai_schedule_note`, `ai_faq_note`、公開プロフィールには非公開）、およびオンライン判定用 `last_active_at` を保持。 |
 | `sessions` | `PK(token_hash)` | セッショントークンの SHA-256 ハッシュ (`CHAR(64)`) と有効期限 `expires_at` を管理。 |
 | `user_addresses` | `PK(user_id)` | ユーザーあたり 1 件のお届け先住所。 |
 | `user_follows` | `PK(follower_id, followee_id)` | 出品者フォロー関係。自己フォロー禁止制約 (`CHECK (follower_id <> followee_id)`) および複合 PK で重複防止。 |
@@ -59,7 +59,7 @@ erDiagram
 | `likes` | `PK(user_id, item_id)` | お気に入り（いいね）。複合 PK により二重登録を防止し、`ON DELETE CASCADE` で整合性を維持。 |
 | `purchases` | `PK(id)`, `UNIQUE(item_id)` | 購入履歴。`item_id` の UNIQUE 制約＋トランザクション内 `UPDATE items ... WHERE sold_status = 'available'` で同時購入レースコンディションを防止。`purchase_price` に購入時点価格のスナップショットを保持。 |
 | `conversations` | `PK(id)`, `UNIQUE(item_id, buyer_id)` | 商品 × 購入検討者で一意の DM スレッド。購入前の相談から購入後の取引連絡まで同一スレッドを継続利用。 |
-| `messages` | `PK(id)`, `FK(conversation_id)` | DM メッセージ本文。`read_at` で既読時刻を記録（受信者が `send_read_receipts=true` の場合のみ更新）。 |
+| `messages` | `PK(id)`, `FK(conversation_id)` | DM メッセージ本文。`read_at` で既読時刻を記録（受信者が `send_read_receipts=true` の場合のみ更新）。`is_ai_generated` で AI 自動応答（離席時返信・購入直後お礼）と本人送信を区別。 |
 | `message_reactions` | `PK(message_id, user_id)` | LINE 風リアクション。1 ユーザー 1 メッセージ 1 件に制約。 |
 | `size_estimations` | `PK(id)` | 将来拡張用（画像からのサイズ推定ログ保存領域）。 |
 
@@ -91,3 +91,4 @@ erDiagram
 | `007_add_item_subcategory.sql` | `items.subcategory` + `idx_items_category_subcategory` 追加 |
 | `008_add_item_comments_and_follows.sql` | `item_comments`, `user_follows` テーブル追加 |
 | `009_add_message_reactions_and_read_receipts.sql` | `message_reactions`, `messages.read_at`, `users.send_read_receipts` 追加 |
+| `010_add_dm_ai_and_profile_badges.sql` | `users` に DM AI自動応答設定・日程/FAQメモ・プロフィールバッジ（ペット/喫煙/即購入/値下げ）・`last_active_at`、`messages.is_ai_generated` 追加 |

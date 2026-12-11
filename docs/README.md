@@ -18,7 +18,7 @@ backend/docs/
     ai_spec.md               # Vertex AI (Gemini) 5機能・構造化出力・JSONL RAG 設計
   knowledge/                 # 一般ユーザー向けガイド & チャットボット知識ベース
     site-guide.md            # サービス全体のユーザー向け操作ガイド（//go:embed 対象）
-    faq.jsonl                # AIフレンドリーな構造化 FAQ（312件・CI で自動検証）
+    faq.jsonl                # AIフレンドリーな構造化 FAQ（316件・CI で自動検証）
   architecture-spec.md       # 発表スライド作成用の全体概要サマリー
 ```
 
@@ -36,5 +36,5 @@ backend/docs/
 | **DM・公開コメント・リアクション** | スレッド管理、6種LINE風リアクション、既読プライバシー設定、公開コメント分離 | `internal/controller/message_controller.go`, `internal/usecase/message_usecase.go`, `internal/dao/message_dao.go`, `internal/controller/comment_controller.go` |
 | **お気に入り永続化** | DB `likes` テーブルによる登録・解除・一覧取得（別端末同期対応） | `cmd/server/server.go`, `internal/controller/product_controller.go`, `internal/dao/product_dao.go` |
 | **Gemini (Vertex AI) 連携** | 自然文AI検索（Structured Outputs）、説明文生成、出品相談、マルチモーダル安全チェック、JSONL FAQ 検索付き案内チャットボット | `internal/ai/vertex.go`, `internal/ai/search.go`, `internal/ai/knowledge.go`, `docs/knowledge/faq.jsonl` |
-| **DB 最適化・スキーマ** | ULID 主キー、複合インデックス、CHECK / UNIQUE / FK 制約 | `migrations/001_initial_schema.sql` 〜 `009_add_message_reactions_and_read_receipts.sql`, `internal/db/mysql.go` |
+| **DB 最適化・スキーマ** | ULID 主キー、複合インデックス、CHECK / UNIQUE / FK 制約 | `migrations/001_initial_schema.sql` 〜 `010_add_dm_ai_and_profile_badges.sql`, `internal/db/mysql.go` |
 | **テスト・CI・デプロイ** | Go 単体テスト（`-race`）、FAQ JSONL 自動検証、GitHub Actions CI、Cloud Run + Cloud SQL | `.github/workflows/ci.yml`, `Dockerfile`, `deploy.sh`, `internal/**/*_test.go` |

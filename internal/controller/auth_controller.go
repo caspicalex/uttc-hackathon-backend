@@ -123,12 +123,12 @@ func (h *UserHandler) GetPreferences(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, model.ErrUnauthorized)
 		return
 	}
-	enabled, err := h.userService.GetReadReceiptsEnabledUsecase(r.Context(), user.ID)
+	prefs, err := h.userService.GetUserPreferencesUsecase(r.Context(), user.ID)
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"sendReadReceipts": enabled})
+	writeJSON(w, http.StatusOK, prefs)
 }
 
 func (h *UserHandler) UpdatePreferences(w http.ResponseWriter, r *http.Request) {
@@ -138,14 +138,55 @@ func (h *UserHandler) UpdatePreferences(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var input struct {
-		SendReadReceipts bool `json:"sendReadReceipts"`
+		SendReadReceipts       *bool   `json:"sendReadReceipts"`
+		AIAutoReplyEnabled     *bool   `json:"aiAutoReplyEnabled"`
+		AIShareScheduleEnabled *bool   `json:"aiShareScheduleEnabled"`
+		AIScheduleNote         *string `json:"aiScheduleNote"`
+		AIFAQNote              *string `json:"aiFaqNote"`
+		NoPets                 *bool   `json:"noPets"`
+		NonSmoker              *bool   `json:"nonSmoker"`
+		InstantBuyPolicy       *string `json:"instantBuyPolicy"`
+		PriceNegotiationPolicy *string `json:"priceNegotiationPolicy"`
 	}
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	if err := h.userService.UpdateReadReceiptsEnabledUsecase(r.Context(), user.ID, input.SendReadReceipts); err != nil {
+	current, err := h.userService.GetUserPreferencesUsecase(r.Context(), user.ID)
+	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"sendReadReceipts": input.SendReadReceipts})
+	if input.SendReadReceipts != nil {
+		current.SendReadReceipts = *input.SendReadReceipts
+	}
+	if input.AIAutoReplyEnabled != nil {
+		current.AIAutoReplyEnabled = *input.AIAutoReplyEnabled
+	}
+	if input.AIShareScheduleEnabled != nil {
+		current.AIShareScheduleEnabled = *input.AIShareScheduleEnabled
+	}
+	if input.AIScheduleNote != nil {
+		current.AIScheduleNote = *input.AIScheduleNote
+	}
+	if input.AIFAQNote != nil {
+		current.AIFAQNote = *input.AIFAQNote
+	}
+	if input.NoPets != nil {
+		current.NoPets = *input.NoPets
+	}
+	if input.NonSmoker != nil {
+		current.NonSmoker = *input.NonSmoker
+	}
+	if input.InstantBuyPolicy != nil {
+		current.InstantBuyPolicy = *input.InstantBuyPolicy
+	}
+	if input.PriceNegotiationPolicy != nil {
+		current.PriceNegotiationPolicy = *input.PriceNegotiationPolicy
+	}
+	updated, err := h.userService.UpdateUserPreferencesUsecase(r.Context(), user.ID, current)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
 }

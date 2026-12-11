@@ -27,9 +27,14 @@ func (r *publicProfileDAO) GetPublicProfileDAO(ctx context.Context, userID, view
 	var profile model.PublicUserProfile
 	var avatarData sql.NullString
 	err := r.db.QueryRowContext(ctx,
-		`SELECT id, username, avatar_data, created_at FROM users WHERE id = ?`,
+		`SELECT id, username, avatar_data, created_at,
+			no_pets, non_smoker, instant_buy_policy, price_negotiation_policy
+		FROM users WHERE id = ?`,
 		userID,
-	).Scan(&profile.ID, &profile.Username, &avatarData, &profile.CreatedAt)
+	).Scan(
+		&profile.ID, &profile.Username, &avatarData, &profile.CreatedAt,
+		&profile.NoPets, &profile.NonSmoker, &profile.InstantBuyPolicy, &profile.PriceNegotiationPolicy,
+	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.PublicUserProfile{}, model.ErrNotFound
 	}

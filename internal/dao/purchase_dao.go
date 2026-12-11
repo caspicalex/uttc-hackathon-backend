@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
+	"github.com/oklog/ulid/v2"
 	"uttc/hackathon/internal/model"
 )
 
@@ -73,6 +75,9 @@ func (r *purchaseDAO) PurchaseDAO(
 	if err := ensureConversationTx(ctx, tx, conversationID, item.ID, buyerID, item.SellerID); err != nil {
 		return model.Product{}, err
 	}
+	if err := sendPurchaseAutoReplyTx(ctx, tx, item.ID, buyerID, item.SellerID); err != nil {
+		return model.Product{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return model.Product{}, fmt.Errorf("commit purchase: %w", err)
 	}
@@ -80,4 +85,45 @@ func (r *purchaseDAO) PurchaseDAO(
 	item.SoldStatus = model.ItemStatusSold
 	item.BuyerID = buyerID
 	return item, nil
+}
+
+func sendPurchaseAutoReplyTx(ctx context.Context, tx *sql.Tx, itemID, buyerID, sellerID string) error {
+	var autoReplyEnabled, shareScheduleEnabled bool
+	var scheduleNote sql.NullString
+	err := tx.QueryRowContext(ctx,
+		`SELECT ai_auto_reply_enabled, ai_share_schedule_enabled, ai_schedule_note
+		FROM users WHERE id = ?`,
+		sellerID,
+	).Scan(&autoReplyEnabled, &shareScheduleEnabled, &scheduleNote)
+	if err != nil || !autoReplyEnabled {
+		return nil
+	}
+
+	var convID string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT id FROM conversations WHERE item_id = ? AND buyer_id = ?`,
+		itemID, buyerID,
+	).Scan(&convID); err != nil {
+		return nil
+	}
+
+	var text string
+	if shareScheduleEnabled && scheduleNote.Valid && strings.TrimSpace(scheduleNote.String) != "" {
+		text = fmt.Sprintf(
+			"この度はご購入いただきありがとうございます！\n【発送・対応予定】%s\n発送手続きが完了しましたら改めてご連絡いたしますので、今しばらくお待ちください。",
+			strings.TrimSpace(scheduleNote.String),
+		)
+	} else {
+		text = "この度はご購入いただきありがとうございます！\n発送準備が整い次第ご連絡いたしますので、今しばらくお待ちください。"
+	}
+
+	_, err = tx.ExecContext(ctx,
+		`INSERT INTO messages (id, conversation_id, item_id, sender_id, receiver_id, content, is_ai_generated)
+		VALUES (?, ?, ?, ?, ?, ?, TRUE)`,
+		ulid.Make().String(), convID, itemID, sellerID, buyerID, text,
+	)
+	if err != nil {
+		return fmt.Errorf("insert purchase auto-reply: %w", err)
+	}
+	return nil
 }

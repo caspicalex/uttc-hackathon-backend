@@ -17,7 +17,7 @@
      - 商品情報からの説明文自動生成（雰囲気・文字数指定）
      - 出品画面に統合された専用 AI 相談チャット
      - 出品時のテキスト＋画像マルチモーダル安全チェック（禁止物・倫理違反の検出）
-  3. **サイト案内チャットボット**: [knowledge/faq.jsonl](./knowledge/faq.jsonl)（312件の多角的FAQによる軽量RAG検索）と [knowledge/site-guide.md](./knowledge/site-guide.md) を `//go:embed` で知識ベースとして組み込み、回答と同時に目的ページへの遷移ボタンを提示するナビゲーション支援。
+  3. **サイト案内チャットボット**: [knowledge/faq.jsonl](./knowledge/faq.jsonl)（316件の多角的FAQによる軽量RAG検索）と [knowledge/site-guide.md](./knowledge/site-guide.md) を `//go:embed` で知識ベースとして組み込み、回答と同時に目的ページへの遷移ボタンを提示するナビゲーション支援。
 
 ---
 
@@ -101,7 +101,7 @@ flowchart LR
 | `POST /api/ai/listing-chat` | 必要 | Gemini による出品相談チャット |
 | `POST /api/ai/moderate-product` | 必要 | Gemini によるマルチモーダル禁止商品チェック |
 | `POST /api/ai/search` | 不要 | Gemini Structured Outputs による検索意図解析（厳密なカテゴリ/サブカテゴリ制約＋同義語・価格帯抽出） |
-| `POST /api/chat` | 不要 | サイト案内チャットボット（`knowledge/faq.jsonl` 312件軽量RAG＋`knowledge/site-guide.md` 参照＋遷移アクション提案） |
+| `POST /api/chat` | 不要 | サイト案内チャットボット（`knowledge/faq.jsonl` 316件軽量RAG＋`knowledge/site-guide.md` 参照＋遷移アクション提案） |
 
 ---
 

@@ -63,6 +63,9 @@ func (g *VertexGenerator) GenerateDescription(
 	title, category, quality string,
 	options DescriptionOptions,
 ) (string, error) {
+	if options.Style == "structured" || len(options.Details) > 0 || len(options.SellerNotes) > 0 || options.CharacterLimit == 0 {
+		return g.generateStructuredDescription(ctx, title, category, quality, options)
+	}
 	tone, ok := map[string]string{
 		"friendly": "親しみやすく自然な口調",
 		"simple":   "簡潔で要点が伝わる口調",
@@ -70,9 +73,6 @@ func (g *VertexGenerator) GenerateDescription(
 	}[options.Style]
 	if !ok {
 		return "", errors.New("unsupported description style")
-	}
-	if options.CharacterLimit == 0 {
-		options.CharacterLimit = 100
 	}
 	if options.CharacterLimit != 100 && options.CharacterLimit != 200 && options.CharacterLimit != 300 {
 		return "", errors.New("unsupported description character limit")
@@ -88,6 +88,148 @@ func (g *VertexGenerator) GenerateDescription(
 		tone, options.CharacterLimit, title, category, quality,
 	)
 	return g.generateText(ctx, prompt, nil, "")
+}
+
+func (g *VertexGenerator) generateStructuredDescription(
+	ctx context.Context,
+	title, category, quality string,
+	options DescriptionOptions,
+) (string, error) {
+	detailsJSON, err := json.Marshal(options.Details)
+	if err != nil {
+		return "", fmt.Errorf("encode description details: %w", err)
+	}
+	notesJSON, err := json.Marshal(options.SellerNotes)
+	if err != nil {
+		return "", fmt.Errorf("encode seller notes: %w", err)
+	}
+	prompt := fmt.Sprintf(`あなたは日本のフリマアプリ（メルカリ等）の出品説明文ライターです。
+以下の入力情報のみを使って、購入者が安心して検討できる見やすい構造化の商品説明文を日本語で作成してください。
+
+ルール:
+- 出力は【商品名】【ブランド】【カラー】【サイズ】【素材】【状態】【実寸】（該当項目がある場合）【付属品】（該当項目がある場合）【その他】のような見出し形式にすること
+- ただし、カテゴリが「本・音楽・ゲーム」（本・参考書や漫画など）で著者や定価が入力されている場合は、冒頭を「（書名）」／著者：◯◯／定価：￥◯◯ のように書籍向けの見やすい書式にし、続けて【状態】【その他】を記載すること
+- 入力されていない項目（数値・ブランド・素材・サイズ・実寸・定価など）は絶対に推測や創作せず、その見出しごと省略すること
+- 実寸が1つ以上入力されている場合は「【実寸】（平置き）」として箇条書きにし、末尾に「※素人採寸のため、多少の誤差はご了承ください。」を添えること
+- 出品者メモ（ペット・喫煙者・即購入・値下げ方針など）が与えられている場合は【その他】に箇条書きで丁寧に記載すること
+- 全体の文字数は1500文字以内に収めること
+- マークダウンの太字(**)やコードブロックは使わず、フリマアプリにそのまま貼り付けられるプレーンテキストで出力すること
+
+入力情報:
+- 商品名: %q
+- カテゴリ: %q
+- サブカテゴリ: %q
+- 商品の状態: %q
+- カテゴリ別詳細項目（JSON）: %s
+- 出品者メモ（JSON）: %s`,
+		title, category, options.Subcategory, quality, detailsJSON, notesJSON,
+	)
+	return g.generateText(ctx, prompt, nil, "")
+}
+
+func (g *VertexGenerator) GenerateDMAutoReply(
+	ctx context.Context,
+	input DMAutoReplyInput,
+) (string, error) {
+	historyJSON, err := json.Marshal(input.History)
+	if err != nil {
+		return "", fmt.Errorf("encode dm history: %w", err)
+	}
+	var policies []string
+	if input.NoPets {
+		policies = append(policies, "ペットなし")
+	}
+	if input.NonSmoker {
+		policies = append(policies, "喫煙者なし")
+	}
+	switch input.InstantBuyPolicy {
+	case "ok":
+		policies = append(policies, "即購入OK")
+	case "ng":
+		policies = append(policies, "即購入NG（購入前にコメント必要）")
+	}
+	switch input.PriceNegotiationPolicy {
+	case "ok":
+		policies = append(policies, "値下げ相談OK")
+	case "ng":
+		policies = append(policies, "値下げNG")
+	}
+	policySummary := "特記事項なし"
+	if len(policies) > 0 {
+		policySummary = strings.Join(policies, " / ")
+	}
+
+	scheduleSection := "発信不可（本人の日程・発送予定・FAQメモは一切案内せず、本人が確認次第返信する旨のみ丁寧に伝えてください）"
+	if input.ShareScheduleEnabled {
+		scheduleText := strings.TrimSpace(input.ScheduleNote)
+		if scheduleText == "" {
+			scheduleText = "登録なし"
+		}
+		faqText := strings.TrimSpace(input.FAQNote)
+		if faqText == "" {
+			faqText = "登録なし"
+		}
+		scheduleSection = fmt.Sprintf("発信許可あり\n- 日程・発送スケジュール: %q\n- よくある質問メモ: %q", scheduleText, faqText)
+	}
+
+	prompt := fmt.Sprintf(`あなたはフリマアプリ「sotto.」で、ユーザー「%s」の代わりに一次応答を行うAI自動応答アシスタントです。
+以下の情報だけを根拠に、相手からのメッセージに対して丁寧かつ簡潔（2〜4文程度）に日本語で返信してください。
+
+厳守事項:
+- 冒頭または文中で、AIによる自動応答であることが自然に伝わる丁寧な表現にすること
+- 記載のない価格変更の確約・発送日時の断定・商品仕様の推測は絶対にしないこと
+- 日程・対応情報の発信が「発信不可」のときは、スケジュールや発送予定日を推測・言及しないこと
+- 値下げや即購入・ペット/喫煙環境・発送日程に関する質問には、下記の公開ポリシーおよび許可済み情報から正確に回答すること
+- プレーンテキストのみを出力すること
+
+対象商品:
+- 商品名: %q
+- 価格: %d円
+- 商品説明: %q
+
+出品者の公開ポリシー: %s
+日程・FAQ情報: %s
+
+直近の会話履歴（JSON）: %s
+今回届いたメッセージ: %q`,
+		input.ReceiverUsername,
+		input.ProductTitle,
+		input.ProductPrice,
+		input.ProductDetails,
+		policySummary,
+		scheduleSection,
+		historyJSON,
+		input.IncomingMessage,
+	)
+	return g.generateText(ctx, prompt, nil, "")
+}
+
+func BuildFallbackDMAutoReply(input DMAutoReplyInput) string {
+	parts := []string{"メッセージありがとうございます！こちらはAIによる自動応答です。"}
+	if input.ShareScheduleEnabled {
+		if note := strings.TrimSpace(input.ScheduleNote); note != "" {
+			parts = append(parts, fmt.Sprintf("【対応・発送日程】%s", note))
+		}
+		if faq := strings.TrimSpace(input.FAQNote); faq != "" {
+			parts = append(parts, fmt.Sprintf("【ご案内】%s", faq))
+		}
+	}
+	var policyNotes []string
+	if input.InstantBuyPolicy == "ok" {
+		policyNotes = append(policyNotes, "即購入OK")
+	} else if input.InstantBuyPolicy == "ng" {
+		policyNotes = append(policyNotes, "購入前にコメントをお願いしています")
+	}
+	if input.PriceNegotiationPolicy == "ok" {
+		policyNotes = append(policyNotes, "値下げ相談OK")
+	} else if input.PriceNegotiationPolicy == "ng" {
+		policyNotes = append(policyNotes, "お値下げはご遠慮いただいています")
+	}
+	if len(policyNotes) > 0 {
+		parts = append(parts, "（"+strings.Join(policyNotes, " / ")+"）")
+	}
+	parts = append(parts, fmt.Sprintf("詳細につきましては%s本人が確認次第、改めてお返事いたします。", input.ReceiverUsername))
+	return strings.Join(parts, "\n")
 }
 
 func (g *VertexGenerator) GenerateListingChat(

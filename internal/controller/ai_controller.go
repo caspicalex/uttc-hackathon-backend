@@ -17,11 +17,14 @@ func NewAIHandler(aiService usecase.AIService) *AIHandler {
 
 func (h *AIHandler) GenerateDescription(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		Title          string `json:"title"`
-		Category       string `json:"category"`
-		Quality        string `json:"quality"`
-		Style          string `json:"style"`
-		CharacterLimit int    `json:"characterLimit"`
+		Title          string            `json:"title"`
+		Category       string            `json:"category"`
+		Subcategory    string            `json:"subcategory"`
+		Quality        string            `json:"quality"`
+		Style          string            `json:"style"`
+		CharacterLimit int               `json:"characterLimit"`
+		Details        map[string]string `json:"details"`
+		SellerNotes    []string          `json:"sellerNotes"`
 	}
 	if !decodeJSON(w, r, &input) {
 		return
@@ -31,7 +34,13 @@ func (h *AIHandler) GenerateDescription(w http.ResponseWriter, r *http.Request) 
 		input.Title,
 		input.Category,
 		input.Quality,
-		ai.DescriptionOptions{Style: input.Style, CharacterLimit: input.CharacterLimit},
+		ai.DescriptionOptions{
+			Style:          input.Style,
+			CharacterLimit: input.CharacterLimit,
+			Subcategory:    input.Subcategory,
+			Details:        input.Details,
+			SellerNotes:    input.SellerNotes,
+		},
 	)
 	if err != nil {
 		writeServiceError(w, err)

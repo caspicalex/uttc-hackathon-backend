@@ -16,15 +16,16 @@
 
 ---
 
-## 実装済み 5 機能
+## 実装済み 6 機能
 
 | 機能 | エンドポイント | 入力 | 出力形式 | 主な工夫・制約 |
 | --- | --- | --- | --- | --- |
 | **1. 自然文AI検索** | `POST /api/ai/search` | 自然文クエリ + 任意の絞り込み回答履歴 | Structured Outputs (`application/json` + `responseSchema`) | 9大カテゴリ・43サブカテゴリを厳密なホワイトリスト制約下に置き、同義語展開・価格帯抽出・追加質問 (`followUp`) を生成。**生 SQL は生成させず**、フロント側の決定論的スコアリングへ渡すことで SQLインジェクション・ハルシネーションを防止。 |
-| **2. 商品説明文生成** | `POST /api/ai/description` | タイトル・カテゴリ・状態・口調 (`friendly`/`simple`/`polite`)・文字数上限 (`100`/`200`/`300`) | プレーンテキスト | 入力にない仕様・状態の推測をプロンプトで禁止。 |
+| **2. 構造化 商品説明文生成** | `POST /api/ai/description` | タイトル・カテゴリ/サブカテゴリ・状態・カテゴリ別詳細項目 (`details`)・出品者プロフィールメモ (`sellerNotes`) | プレーンテキスト（最大1500文字） | 9カテゴリ別のステップ型ワークフロー入力から、`【商品名】【ブランド】【状態】【実寸】【その他】` 形式（本・漫画は「書名」／著者／定価形式）で生成。未入力項目の推測・創作を禁止。 |
 | **3. 出品相談チャット** | `POST /api/ai/listing-chat` | 入力中の商品情報 + 会話履歴 + 質問 | プレーンテキスト | 値付けや説明文改善の伴走アシスタント。推測を避け、不足情報は確認質問を返す設計。 |
 | **4. マルチモーダル安全チェック** | `POST /api/ai/moderate-product` | 商品名・説明文 + アップロード画像（最大5枚、inlineData Base64） | JSON (`is_appropriate`, `violation_category`, `reason`, `confidence`) | 禁止カテゴリ（武器・薬物・成人/暴力・現金/個人情報・偽造品・生き物・開封済/手作り食品）をテキスト＋画像で総合判定。画像単体での真贋断定は禁止。 |
 | **5. サイト案内チャットボット** | `POST /api/chat` | 会話履歴 + 質問 | JSON (`reply`, `action: {label, path} \| null`) | `docs/knowledge/faq.jsonl` から質問に一致する上位 5 件を軽量検索（`RetrieveRelevantFAQ`）し、`docs/knowledge/site-guide.md` と併せて `systemInstruction` に注入。遷移先 `action.path` は `allowedSiteChatPaths` ホワイトリストで検証。 |
+| **6. DM AI自動応答** | `POST /api/conversations/{id}/messages` / 購入時フック | 商品情報・直近会話履歴・公開ポリシー・（発信許可ON時のみ）日程メモ/FAQメモ | プレーンテキスト（`isAiGenerated: true`） | WebSocket不要で送信直後に `autoReply` を即時生成・保存。日程発信許可がOFFのときは日程に一切言及しない制御と、Vertex AI未接続時の安全なテンプレートフォールバックを実装。購入直後の自動お礼送信にも対応。 |
 
 ---
 
