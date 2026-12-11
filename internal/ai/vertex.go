@@ -25,40 +25,9 @@ type VertexGenerator struct {
 	client  *http.Client
 }
 
-type Image struct {
-	Data     []byte
-	MIMEType string
-}
-
-type DescriptionOptions struct {
-	Style          string
-	CharacterLimit int
-}
-
-type ChatMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
-}
-
-type ModerationResult struct {
-	IsAppropriate     bool    `json:"is_appropriate"`
-	ViolationCategory string  `json:"violation_category"`
-	Reason            string  `json:"reason"`
-	Confidence        float64 `json:"confidence"`
-}
-
-type SiteChatAction struct {
-	Label string `json:"label"`
-	Path  string `json:"path"`
-}
-
-type SiteChatReply struct {
-	Reply  string          `json:"reply"`
-	Action *SiteChatAction `json:"action,omitempty"`
-}
-
 var allowedSiteChatPaths = map[string]struct{}{
 	"/browse":               {},
+	"/items":                {},
 	"/sell":                 {},
 	"/messages":             {},
 	"/profile":              {},
