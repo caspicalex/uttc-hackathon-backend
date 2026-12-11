@@ -1,6 +1,6 @@
 # Docs for API
 
-本ドキュメントは `nook` バックエンド REST API のエンドポイント・認証・リクエスト/レスポンス形式・エラー仕様を定義する。
+本ドキュメントは `sotto.` バックエンド REST API のエンドポイント・認証・リクエスト/レスポンス形式・エラー仕様を定義する。
 
 - **Source of Truth**: `cmd/server/server.go`, `internal/controller/*.go`, `internal/middleware/auth.go`, `internal/model/errors.go`
 - **関連ドキュメント**: [インデックス](../README.md) / [バックエンド設計](backend_spec.md) / [DB設計](db_spec.md) / [AI機能仕様](ai_spec.md)

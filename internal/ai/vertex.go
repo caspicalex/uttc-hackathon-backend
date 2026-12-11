@@ -175,7 +175,7 @@ func (g *VertexGenerator) GenerateSiteChat(
 		faqSection = "\n\n【関連FAQ（JSONL検索結果・優先参照）】\n" + matchedFAQ
 	}
 
-	systemInstruction := fmt.Sprintf(`あなたはフリマアプリ「nook」の案内アシスタントです。
+	systemInstruction := fmt.Sprintf(`あなたはフリマアプリ「sotto.（ソット）」の案内アシスタントです。
 以下の関連FAQおよびサイトガイドのみを根拠に、一般ユーザーにわかりやすく丁寧に日本語で回答してください。
 - ソースコード・API・データベースなどの内部仕様や開発者向けの専門用語は絶対に使わないこと
 - ガイドに記載がない機能や未対応の機能については「現在対応していません」と正直に答えること
@@ -199,7 +199,7 @@ func (g *VertexGenerator) GenerateSiteChat(
 	}
 	if blocked {
 		return SiteChatReply{
-			Reply: "申し訳ありませんが、その内容にはお答えできません。nookの使い方や機能についてご質問ください。",
+			Reply: "申し訳ありませんが、その内容にはお答えできません。sotto.の使い方や機能についてご質問ください。",
 		}, nil
 	}
 

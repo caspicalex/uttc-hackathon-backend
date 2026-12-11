@@ -1,13 +1,13 @@
-# nook アプリケーション全体仕様書（開発・スライド資料用）
+# sotto. アプリケーション全体仕様書（開発・スライド資料用）
 
-本書は、フリマアプリ **nook** のプロダクト概要、システムアーキテクチャ、機能一覧、API・DB設計、UI/UXの工夫をまとめた全体仕様書です（発表用スライド作成や設計共有のベース資料）。
+本書は、フリマアプリ **sotto.** のプロダクト概要、システムアーキテクチャ、機能一覧、API・DB設計、UI/UXの工夫をまとめた全体仕様書です（発表用スライド作成や設計共有のベース資料）。
 
 ---
 
 ## 1. プロダクト概要
 
-- **アプリ名**: `nook`（ヌーク）
-- **コンセプト**: 「好きなものを、次の誰かへ。」—— ものと人をやさしくつなぐフリマアプリ
+- **アプリ名**: `sotto.``sotto.`（ソット）
+- **コンセプト**: 「ことばで探せて、気負わず出せる。」—— AIがそっと寄り添うフリマアプリ
 - **主な価値提供**:
   1. **次世代AI検索 & かんたん・安心なフリマ体験**:
      - Gemini Structured Outputs（厳密なホワイトリスト制約付き）による**自然文AI検索**（同義語・カテゴリ・予算展開＋関連度スコア順ソート）
@@ -17,7 +17,7 @@
      - 商品情報からの説明文自動生成（雰囲気・文字数指定）
      - 出品画面に統合された専用 AI 相談チャット
      - 出品時のテキスト＋画像マルチモーダル安全チェック（禁止物・倫理違反の検出）
-  3. **サイト案内チャットボット**: [site-guide.md](./site-guide.md) を `//go:embed` で知識ベースとして組み込み、回答と同時に目的ページへの遷移ボタンを提示するナビゲーション支援。
+  3. **サイト案内チャットボット**: [knowledge/faq.jsonl](./knowledge/faq.jsonl)（312件の多角的FAQによる軽量RAG検索）と [knowledge/site-guide.md](./knowledge/site-guide.md) を `//go:embed` で知識ベースとして組み込み、回答と同時に目的ページへの遷移ボタンを提示するナビゲーション支援。
 
 ---
 
@@ -51,7 +51,7 @@ flowchart LR
 | パス | コンポーネント | 概要 |
 | --- | --- | --- |
 | `/` , `/browse` | `BrowsePage` | ヒーロー、9大カテゴリ＋サブカテゴリピル2段階絞り込み、上部検索窓（`⌘K`→`/items`遷移）、新着アイテム（最大20件）、「すべて見る」導線 |
-| `/items` | `ItemsCatalogPage` | **AI自然文検索**（`POST /api/ai/search` による関連度スコア順表示＋解釈バナー）、2段階カテゴリ絞り込み、並び替え、24件ページネーション |
+| `/items` | `ItemsCatalogPage` | **AI自然文検索 / 通常検索 切替**（`POST /api/ai/search` による関連度スコア順表示＋検索中アニメーション＋解釈バナー）、2段階カテゴリ絞り込み、並び替え、24件ページネーション |
 | `/products/:id` , `/purchase/:id` | `ProductPage` | 複数画像ギャラリー、購入ボタン、非公開DMボタン、商品情報テーブル（カテゴリパンくず付き）、出品者カード、公開コメント欄 |
 | `/users/:id` | `PublicProfilePage` | 公開出品者プロフィール（評価・出品数・フォロワー数・フォローボタン・販売中のみ表示＆カテゴリ絞り込み付き出品一覧） |
 | `/purchase/complete/:id` | `PurchaseCompletePage` | 購入完了画面・取引メッセージ開始導線 |
@@ -101,7 +101,7 @@ flowchart LR
 | `POST /api/ai/listing-chat` | 必要 | Gemini による出品相談チャット |
 | `POST /api/ai/moderate-product` | 必要 | Gemini によるマルチモーダル禁止商品チェック |
 | `POST /api/ai/search` | 不要 | Gemini Structured Outputs による検索意図解析（厳密なカテゴリ/サブカテゴリ制約＋同義語・価格帯抽出） |
-| `POST /api/chat` | 不要 | サイト案内チャットボット（`site-guide.md` 参照＋遷移アクション提案） |
+| `POST /api/chat` | 不要 | サイト案内チャットボット（`knowledge/faq.jsonl` 312件軽量RAG＋`knowledge/site-guide.md` 参照＋遷移アクション提案） |
 
 ---
 
@@ -238,6 +238,7 @@ erDiagram
 - **`items`**: 商品情報（`seller_id`, `title`, `price`, `details`, `category`, `subcategory`, `quality`, `sold_status`、`idx_items_category_subcategory` 複合インデックス）
 - **`item_images`**: 商品に紐づく複数画像（`display_order` 順）
 - **`item_comments`**: 商品詳細ページの公開コメント（`item_id`, `user_id`, `content`, `created_at`）
+- **`likes`**: お気に入り（いいね）登録（`PRIMARY KEY(user_id, item_id)`、DB永続化・別端末同期対応）
 - **`purchases`**: 購入履歴（`item_id` にユニーク制約で二重購入を防止）
 - **`conversations`**: 商品×購入者で一意（`UNIQUE(item_id, buyer_id)`）の会話スレッド
 - **`messages`**: 会話内メッセージ（`conversation_id`, `sender_id`, `receiver_id`, `content`, `read_at`）
