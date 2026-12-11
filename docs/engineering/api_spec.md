@@ -23,7 +23,8 @@
 | `DELETE` | `/api/products/{id}/like` | 必要 | お気に入り（いいね）解除（冪等） |
 | `GET` | `/api/products/{id}/comments` | 不要 | 公開コメント一覧取得 |
 | `POST` | `/api/products/{id}/comments` | 必要 | 公開コメント投稿 |
-| `POST` | `/api/uploads/images` | 必要 | 商品画像アップロード（GCS） |
+| `POST` | `/api/uploads/images` | 必要 | 商品画像アップロード（MySQL `uploaded_images` へ保存し配信URLを返却） |
+| `GET` | `/api/uploads/images/{id}` | 不要 | DB保存された商品画像のバイナリ配信（キャッシュヘッダー付き） |
 | `GET` | `/api/users/{id}` | 任意 | 公開出品者プロフィール・公開バッジ（ペット/喫煙/即購入/値下げ）・出品一覧取得（AI自動応答ON/OFFは非公開） |
 | `POST` | `/api/users/{id}/follow` | 必要 | 出品者フォロー（冪等） |
 | `DELETE` | `/api/users/{id}/follow` | 必要 | 出品者フォロー解除（冪等） |

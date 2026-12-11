@@ -24,9 +24,9 @@ internal/
   dao/                 # SQLクエリ・トランザクション制御
   model/               # ドメインモデル・バリデータ・sentinel errors
   ai/                  # Vertex AI (Gemini) REST クライアント・プロンプト・構造化出力パーサ
-  storage/             # Google Cloud Storage 画像アップロードクライアント
+  storage/             # 商品画像ストレージ（MySQL DB保存: DBImageStorage / GCS実装）
 docs/                  # 設計仕様書 + //go:embed されるサイトガイド
-migrations/            # MySQL DDL マイグレーション（001〜010）
+migrations/            # MySQL DDL マイグレーション（001〜011）
 ```
 
 ---
@@ -53,7 +53,7 @@ migrations/            # MySQL DDL マイグレーション（001〜010）
 | `MYSQL_HOST` / `MYSQL_PORT` | ローカル時 | `127.0.0.1:3306` | TCP 接続先 |
 | `GOOGLE_CLOUD_PROJECT` | AI時必須 | — | GCP プロジェクト ID（Vertex AI 用） |
 | `GEMINI_MODEL` | AI時必須 | — | 使用する Gemini モデル名 |
-| `GCS_BUCKET` | 画像時必須 | — | 商品画像保存先 GCS バケット名 |
+| `GCS_BUCKET` | 任意 | — | 外部 GCS 利用時のみ使用（デフォルトは MySQL `uploaded_images` に保存） |
 
 Google Cloud サービス（Vertex AI / Cloud Storage）は ADC（Application Default Credentials）で認証する。ローカルは `gcloud auth application-default login`、Cloud Run はサービスアカウントの ADC を利用。
 

@@ -2,7 +2,7 @@
 
 本ドキュメントには SQL マイグレーションから自明でない設計意図・制約・インデックス戦略を記録する。
 
-- **Source of Truth**: `migrations/001_initial_schema.sql` 〜 `010_add_dm_ai_and_profile_badges.sql`, `internal/db/mysql.go`, `internal/dao/*.go`
+- **Source of Truth**: `migrations/001_initial_schema.sql` 〜 `011_add_uploaded_images.sql`, `internal/db/mysql.go`, `internal/dao/*.go`
 - **関連ドキュメント**: [インデックス](../README.md) / [API仕様](api_spec.md) / [バックエンド設計](backend_spec.md) / [AI機能仕様](ai_spec.md)
 
 ---
@@ -62,6 +62,7 @@ erDiagram
 | `messages` | `PK(id)`, `FK(conversation_id)` | DM メッセージ本文。`read_at` で既読時刻を記録（受信者が `send_read_receipts=true` の場合のみ更新）。`is_ai_generated` で AI 自動応答（離席時返信・購入直後お礼）と本人送信を区別。 |
 | `message_reactions` | `PK(message_id, user_id)` | LINE 風リアクション。1 ユーザー 1 メッセージ 1 件に制約。 |
 | `size_estimations` | `PK(id)` | 将来拡張用（画像からのサイズ推定ログ保存領域）。 |
+| `uploaded_images` | `PK(id)` | アップロードされた商品画像バイナリ（`MEDIUMBLOB`、最大5MB/枚）と MIME タイプ（JPEG / PNG / WebP）を MySQL に直接保存し、`GET /api/uploads/images/{id}` で配信。 |
 
 ---
 
@@ -92,3 +93,4 @@ erDiagram
 | `008_add_item_comments_and_follows.sql` | `item_comments`, `user_follows` テーブル追加 |
 | `009_add_message_reactions_and_read_receipts.sql` | `message_reactions`, `messages.read_at`, `users.send_read_receipts` 追加 |
 | `010_add_dm_ai_and_profile_badges.sql` | `users` に DM AI自動応答設定・日程/FAQメモ・プロフィールバッジ（ペット/喫煙/即購入/値下げ）・`last_active_at`、`messages.is_ai_generated` 追加 |
+| `011_add_uploaded_images.sql` | `uploaded_images` テーブル追加（商品画像の MySQL DB 保存対応） |

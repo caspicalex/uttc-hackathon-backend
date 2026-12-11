@@ -36,5 +36,5 @@ backend/docs/
 | **DM・公開コメント・リアクション** | スレッド管理、6種LINE風リアクション、既読プライバシー設定、公開コメント分離 | `internal/controller/message_controller.go`, `internal/usecase/message_usecase.go`, `internal/dao/message_dao.go`, `internal/controller/comment_controller.go` |
 | **お気に入り永続化** | DB `likes` テーブルによる登録・解除・一覧取得（別端末同期対応） | `cmd/server/server.go`, `internal/controller/product_controller.go`, `internal/dao/product_dao.go` |
 | **Gemini (Vertex AI) 連携** | 自然文AI検索（Structured Outputs）、説明文生成、出品相談、マルチモーダル安全チェック、JSONL FAQ 検索付き案内チャットボット | `internal/ai/vertex.go`, `internal/ai/search.go`, `internal/ai/knowledge.go`, `docs/knowledge/faq.jsonl` |
-| **DB 最適化・スキーマ** | ULID 主キー、複合インデックス、CHECK / UNIQUE / FK 制約 | `migrations/001_initial_schema.sql` 〜 `010_add_dm_ai_and_profile_badges.sql`, `internal/db/mysql.go` |
+| **DB 最適化・スキーマ** | ULID 主キー、複合インデックス、CHECK / UNIQUE / FK 制約 | `migrations/001_initial_schema.sql` 〜 `011_add_uploaded_images.sql`, `internal/db/mysql.go` |
 | **テスト・CI・デプロイ** | Go 単体テスト（`-race`）、FAQ JSONL 自動検証、GitHub Actions CI、Cloud Run + Cloud SQL | `.github/workflows/ci.yml`, `Dockerfile`, `deploy.sh`, `internal/**/*_test.go` |
