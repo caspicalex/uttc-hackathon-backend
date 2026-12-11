@@ -29,6 +29,7 @@ erDiagram
     items ||--o| purchases : "sold_as"
     items ||--o{ conversations : "discussed_in"
     items ||--o{ messages : "related_to"
+    items |o--o{ size_estimations : "measured_by"
 
     conversations ||--o{ messages : "contains"
     messages ||--o{ message_reactions : "has"

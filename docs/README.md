@@ -1,4 +1,4 @@
-# sotto. Docs for experts
+# sotto. Docs for experts (Backend)
 
 本ディレクトリは **「設計・実装の確認（`engineering/`）」** と **「ユーザー／AIチャットボット向け知識ベース（`knowledge/`）」** を対象者別に分離して管理しています。
 ハッカソン評価・コードレビュー時に全体像と根拠コードを素早く確認できるよう、自身のメモも兼ねて以下にドキュメント一覧と**要件↔ソースファイル対応表**をまとめました。
@@ -22,7 +22,7 @@ backend/docs/
   architecture-spec.md       # 発表スライド作成用の全体概要サマリー
 ```
 
-※ フロントエンドの技術仕様は別リポジトリの `frontend/docs/frontend_spec.md` に分離しています。
+※ フロントエンドの技術仕様は別リポジトリの `frontend/docs/README.md` に分離しています。
 
 ---
 

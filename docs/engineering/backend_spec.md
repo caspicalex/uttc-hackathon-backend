@@ -3,7 +3,7 @@
 本ドキュメントは Go バックエンドにおけるレイヤー構成・設計判断・環境変数・外部連携・セキュリティ要件を記録する。
 
 - **Source of Truth**: `cmd/api/main.go`, `cmd/server/server.go`, `internal/config/config.go`, `internal/middleware/*.go`, `Dockerfile`, `deploy.sh`
-- **関連ドキュメント**: [インデックス](../README.md) / [API仕様](api_spec.md) / [DB設計](db_spec.md) / [AI機能仕様](ai_spec.md) / フロントエンド設計（別リポジトリ `frontend/docs/frontend_spec.md`）
+- **関連ドキュメント**: [インデックス](../README.md) / [API仕様](api_spec.md) / [DB設計](db_spec.md) / [AI機能仕様](ai_spec.md) / フロントエンド設計（別リポジトリ `frontend/docs/README.md`）
 
 ---
 
