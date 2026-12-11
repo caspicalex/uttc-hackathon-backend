@@ -2,7 +2,7 @@ set -a
 source .env
 set +a
 
-gcloud run deploy uttc-backend \
+gcloud run deploy uttc-hackathon-backend \
   --source . \
   --region $GOOGLE_CLOUD_LOCATION \
   --allow-unauthenticated \
