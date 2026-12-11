@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS uploaded_images (
+    id CHAR(26) PRIMARY KEY,
+    content_type VARCHAR(64) NOT NULL,
+    data MEDIUMBLOB NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

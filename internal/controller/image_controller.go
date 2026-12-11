@@ -8,6 +8,7 @@ import (
 	"log"
 	"mime/multipart"
 	"net/http"
+	"strings"
 
 	"uttc/hackathon/internal/model"
 )
@@ -23,6 +24,10 @@ type imageStorage interface {
 	Upload(httpContext context.Context, data []byte, contentType string) (string, error)
 }
 
+type readableImageStorage interface {
+	Get(ctx context.Context, id string) ([]byte, string, error)
+}
+
 type ImageHandler struct {
 	storage imageStorage
 }
@@ -31,12 +36,26 @@ func NewImageHandler(imageStorage imageStorage) *ImageHandler {
 	return &ImageHandler{storage: imageStorage}
 }
 
+func requestOrigin(r *http.Request) string {
+	scheme := "http"
+	if proto := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")); proto != "" {
+		scheme = strings.Split(proto, ",")[0]
+	} else if r.TLS != nil {
+		scheme = "https"
+	}
+	if r.Host == "" {
+		return ""
+	}
+	return scheme + "://" + r.Host
+}
+
 func (h *ImageHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	uploads, ok := readImageUploads(w, r, false)
 	if !ok {
 		return
 	}
 
+	origin := requestOrigin(r)
 	paths := make([]string, 0, len(uploads))
 	for _, image := range uploads {
 		path, err := h.storage.Upload(r.Context(), image.data, image.contentType)
@@ -48,9 +67,34 @@ func (h *ImageHandler) Upload(w http.ResponseWriter, r *http.Request) {
 			writeServiceError(w, fmt.Errorf("%w: %v", model.ErrUpstream, err))
 			return
 		}
+		if strings.HasPrefix(path, "/") && origin != "" {
+			path = origin + path
+		}
 		paths = append(paths, path)
 	}
 	writeJSON(w, http.StatusCreated, map[string][]string{"imagePaths": paths})
+}
+
+func (h *ImageHandler) Get(w http.ResponseWriter, r *http.Request) {
+	reader, ok := h.storage.(readableImageStorage)
+	if !ok {
+		writeServiceError(w, model.ErrNotFound)
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeServiceError(w, model.ErrNotFound)
+		return
+	}
+	data, contentType, err := reader.Get(r.Context(), id)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }
 
 func readImageUploads(w http.ResponseWriter, r *http.Request, allowEmpty bool) ([]uploadedImage, bool) {

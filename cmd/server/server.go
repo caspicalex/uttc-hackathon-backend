@@ -27,7 +27,7 @@ func NewHandler(db *sql.DB, frontendOrigin string) http.Handler {
 	commentHandler := controller.NewCommentHandler(commentService)
 	publicProfileHandler := controller.NewPublicProfileHandler(publicProfileService)
 	aiHandler := controller.NewAIHandler(aiService)
-	imageHandler := controller.NewImageHandler(storage.NewGCSImageStorage())
+	imageHandler := controller.NewImageHandler(storage.NewDBImageStorage(db))
 
 	withAuth := func(handler http.HandlerFunc) http.Handler {
 		return middleware.RequireAuth(userService, handler)
@@ -45,6 +45,7 @@ func NewHandler(db *sql.DB, frontendOrigin string) http.Handler {
 	mux.Handle("POST /api/products/{id}/comments", withAuth(commentHandler.Create))
 	mux.Handle("POST /api/products", withAuth(productHandler.Create))
 	mux.Handle("POST /api/uploads/images", withAuth(imageHandler.Upload))
+	mux.HandleFunc("GET /api/uploads/images/{id}", imageHandler.Get)
 	mux.Handle("POST /api/products/{id}/purchase", withAuth(purchaseHandler.Purchase))
 	mux.Handle("POST /api/products/{id}/like", withAuth(productHandler.Like))
 	mux.Handle("DELETE /api/products/{id}/like", withAuth(productHandler.Unlike))
