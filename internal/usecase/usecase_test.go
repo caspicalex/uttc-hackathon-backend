@@ -14,6 +14,8 @@ type testProductRepository struct {
 	item              model.Product
 	prices            []int
 	subcategoryPrices []int
+	likedIDs          map[string]bool
+	likedProducts     []model.Product
 }
 
 func (r *testProductRepository) CreateDAO(_ context.Context, item model.Product) error {
@@ -36,6 +38,23 @@ func (*testProductRepository) ListBySellerDAO(context.Context, string) ([]model.
 
 func (*testProductRepository) ListPurchasesByBuyerDAO(context.Context, string) ([]model.Product, error) {
 	return nil, nil
+}
+
+func (r *testProductRepository) ListLikedByUserDAO(context.Context, string) ([]model.Product, error) {
+	return r.likedProducts, nil
+}
+
+func (r *testProductRepository) LikeProductDAO(_ context.Context, _, productID string) (int, error) {
+	if r.likedIDs == nil {
+		r.likedIDs = map[string]bool{}
+	}
+	r.likedIDs[productID] = true
+	return len(r.likedIDs), nil
+}
+
+func (r *testProductRepository) UnlikeProductDAO(_ context.Context, _, productID string) (int, error) {
+	delete(r.likedIDs, productID)
+	return len(r.likedIDs), nil
 }
 
 func (*testProductRepository) ListImagePathsDAO(context.Context, string) ([]string, error) {
@@ -255,5 +274,34 @@ func TestSendMessageCountsUnicodeCharacters(t *testing.T) {
 	}
 	if !repository.created {
 		t.Fatal("CreateMessageDAO was not called")
+	}
+}
+
+func TestLikeAndUnlikeProductUsecase(t *testing.T) {
+	repository := &testProductRepository{
+		likedProducts: []model.Product{{ID: "item-1", Title: "Sneakers"}},
+	}
+	service := NewProductService(repository)
+
+	if _, err := service.LikeProductUsecase(context.Background(), "", "item-1"); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("LikeProductUsecase empty user error = %v, want %v", err, model.ErrInvalid)
+	}
+	if _, err := service.LikeProductUsecase(context.Background(), "user-1", ""); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("LikeProductUsecase empty product error = %v, want %v", err, model.ErrInvalid)
+	}
+
+	status, err := service.LikeProductUsecase(context.Background(), "user-1", "item-1")
+	if err != nil || !status.Liked || status.LikeCount != 1 {
+		t.Fatalf("LikeProductUsecase = %+v, err=%v", status, err)
+	}
+
+	likes, err := service.ListMyLikesUsecase(context.Background(), "user-1")
+	if err != nil || len(likes) != 1 || likes[0].ID != "item-1" {
+		t.Fatalf("ListMyLikesUsecase = %+v, err=%v", likes, err)
+	}
+
+	status, err = service.UnlikeProductUsecase(context.Background(), "user-1", "item-1")
+	if err != nil || status.Liked || status.LikeCount != 0 {
+		t.Fatalf("UnlikeProductUsecase = %+v, err=%v", status, err)
 	}
 }

@@ -75,6 +75,48 @@ func (h *ProductHandler) ListPurchases(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, items)
 }
 
+func (h *ProductHandler) ListLikes(w http.ResponseWriter, r *http.Request) {
+	user, ok := middleware.UserFromContext(r.Context())
+	if !ok {
+		writeServiceError(w, model.ErrUnauthorized)
+		return
+	}
+	items, err := h.productService.ListMyLikesUsecase(r.Context(), user.ID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+func (h *ProductHandler) Like(w http.ResponseWriter, r *http.Request) {
+	user, ok := middleware.UserFromContext(r.Context())
+	if !ok {
+		writeServiceError(w, model.ErrUnauthorized)
+		return
+	}
+	status, err := h.productService.LikeProductUsecase(r.Context(), user.ID, r.PathValue("id"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (h *ProductHandler) Unlike(w http.ResponseWriter, r *http.Request) {
+	user, ok := middleware.UserFromContext(r.Context())
+	if !ok {
+		writeServiceError(w, model.ErrUnauthorized)
+		return
+	}
+	status, err := h.productService.UnlikeProductUsecase(r.Context(), user.ID, r.PathValue("id"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
 func (h *ProductHandler) Create(w http.ResponseWriter, r *http.Request) {
 	seller, ok := middleware.UserFromContext(r.Context())
 	if !ok {

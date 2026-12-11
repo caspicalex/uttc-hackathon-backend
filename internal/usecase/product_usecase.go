@@ -19,6 +19,9 @@ type ProductService interface {
 	GetProductUsecase(context.Context, string) (model.Product, error)
 	ListMyProductsUsecase(context.Context, string) ([]model.Product, error)
 	ListMyPurchasesUsecase(context.Context, string) ([]model.Product, error)
+	ListMyLikesUsecase(context.Context, string) ([]model.Product, error)
+	LikeProductUsecase(context.Context, string, string) (model.LikeStatus, error)
+	UnlikeProductUsecase(context.Context, string, string) (model.LikeStatus, error)
 	CreateProductUsecase(context.Context, model.Product) (model.Product, error)
 	GetPriceHistogramUsecase(context.Context, string, string) (model.PriceHistogram, error)
 }
@@ -45,6 +48,39 @@ func (s *productUsecase) ListMyProductsUsecase(ctx context.Context, sellerID str
 
 func (s *productUsecase) ListMyPurchasesUsecase(ctx context.Context, buyerID string) ([]model.Product, error) {
 	return s.repository.ListPurchasesByBuyerDAO(ctx, buyerID)
+}
+
+func (s *productUsecase) ListMyLikesUsecase(ctx context.Context, userID string) ([]model.Product, error) {
+	if strings.TrimSpace(userID) == "" {
+		return nil, model.ErrInvalid
+	}
+	return s.repository.ListLikedByUserDAO(ctx, userID)
+}
+
+func (s *productUsecase) LikeProductUsecase(ctx context.Context, userID, productID string) (model.LikeStatus, error) {
+	userID = strings.TrimSpace(userID)
+	productID = strings.TrimSpace(productID)
+	if userID == "" || productID == "" {
+		return model.LikeStatus{}, model.ErrInvalid
+	}
+	count, err := s.repository.LikeProductDAO(ctx, userID, productID)
+	if err != nil {
+		return model.LikeStatus{}, err
+	}
+	return model.LikeStatus{Liked: true, LikeCount: count}, nil
+}
+
+func (s *productUsecase) UnlikeProductUsecase(ctx context.Context, userID, productID string) (model.LikeStatus, error) {
+	userID = strings.TrimSpace(userID)
+	productID = strings.TrimSpace(productID)
+	if userID == "" || productID == "" {
+		return model.LikeStatus{}, model.ErrInvalid
+	}
+	count, err := s.repository.UnlikeProductDAO(ctx, userID, productID)
+	if err != nil {
+		return model.LikeStatus{}, err
+	}
+	return model.LikeStatus{Liked: false, LikeCount: count}, nil
 }
 
 const minSubcategoryHistogramSamples = 5

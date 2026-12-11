@@ -21,6 +21,11 @@ type Product struct {
 	CreatedAt      time.Time  `json:"createdAt"`
 }
 
+type LikeStatus struct {
+	Liked     bool `json:"liked"`
+	LikeCount int  `json:"likeCount"`
+}
+
 type ItemStatus string
 
 const (

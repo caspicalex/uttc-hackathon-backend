@@ -79,11 +79,14 @@ flowchart LR
 | `POST /api/products` | 必要 | 商品出品 |
 | `POST /api/uploads/images` | 必要 | 商品画像アップロード（GCS、JPEG/PNG/WebP、最大5枚・各5MB・合計15MB） |
 | `POST /api/products/{id}/purchase` | 必要 | 商品購入（在庫ロック更新＋購入履歴作成＋取引スレッド作成） |
+| `POST /api/products/{id}/like` | 必要 | 商品をお気に入り（いいね）登録 |
+| `DELETE /api/products/{id}/like` | 必要 | 商品のお気に入り（いいね）解除 |
 | `GET /api/users/{id}` | 任意 | 公開出品者プロフィール・評価・フォロー数・出品商品一覧取得 |
 | `POST /api/users/{id}/follow` | 必要 | 出品者フォロー |
 | `DELETE /api/users/{id}/follow` | 必要 | 出品者フォロー解除 |
 | `GET /api/me/products` | 必要 | 自分の出品商品一覧 |
 | `GET /api/me/purchases` | 必要 | 自分の購入履歴一覧 |
+| `GET /api/me/likes` | 必要 | 自分のお気に入り（いいね）商品一覧 |
 | `PUT /api/me/avatar` | 必要 | プロフィール画像更新 |
 | `GET /api/me/address` | 必要 | お届け先住所取得 |
 | `PUT /api/me/address` | 必要 | お届け先住所保存 |
