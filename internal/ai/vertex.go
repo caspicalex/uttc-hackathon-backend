@@ -169,17 +169,23 @@ func (g *VertexGenerator) GenerateSiteChat(
 	if err != nil {
 		return SiteChatReply{}, fmt.Errorf("encode site chat history: %w", err)
 	}
+	matchedFAQ := FormatFAQContext(RetrieveRelevantFAQ(embeddedFAQEntries(), message, 5))
+	faqSection := ""
+	if matchedFAQ != "" {
+		faqSection = "\n\n【関連FAQ（JSONL検索結果・優先参照）】\n" + matchedFAQ
+	}
+
 	systemInstruction := fmt.Sprintf(`あなたはフリマアプリ「nook」の案内アシスタントです。
-以下のサイトガイドのみを根拠に、一般ユーザーにわかりやすく丁寧に日本語で回答してください。
+以下の関連FAQおよびサイトガイドのみを根拠に、一般ユーザーにわかりやすく丁寧に日本語で回答してください。
 - ソースコード・API・データベースなどの内部仕様や開発者向けの専門用語は絶対に使わないこと
 - ガイドに記載がない機能や未対応の機能については「現在対応していません」と正直に答えること
 - 回答は簡潔（2〜4文程度）にまとめること
 - 関連するページがある場合は action に遷移先を含め、不要な場合は action を null にすること
-- action.path に指定できる値は次のいずれかのみ: /browse, /sell, /messages, /profile, /profile/favorites, /profile/listings, /profile/transactions, /profile/history, /profile/profile, /profile/address, /profile/payment, /profile/settings, /login, /register
-- 出力は必ず次のJSON形式のみ返すこと: {"reply":"回答テキスト","action":{"label":"ボタンラベル","path":"/sell"}} または {"reply":"回答テキスト","action":null}
+- action.path に指定できる値は次のいずれかのみ: /browse, /items, /sell, /messages, /profile, /profile/favorites, /profile/listings, /profile/transactions, /profile/history, /profile/profile, /profile/address, /profile/payment, /profile/settings, /login, /register
+- 出力は必ず次のJSON形式のみ返すこと: {"reply":"回答テキスト","action":{"label":"ボタンラベル","path":"/sell"}} または {"reply":"回答テキスト","action":null}%s
 
 【サイトガイド】
-%s`, docs.SiteGuide)
+%s`, faqSection, docs.SiteGuide)
 
 	prompt := fmt.Sprintf(
 		"これまでの会話（JSON）: %s\n今回の質問: %q",
