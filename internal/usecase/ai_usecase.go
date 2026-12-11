@@ -15,7 +15,7 @@ type AIService interface {
 	GenerateListingChatUsecase(context.Context, string, string, string, string, []ai.ChatMessage, string) (string, error)
 	ModerateProductUsecase(context.Context, string, string, []ai.Image) (ai.ModerationResult, error)
 	GenerateSiteChatUsecase(context.Context, []ai.ChatMessage, string) (ai.SiteChatReply, error)
-	GenerateSearchIntentUsecase(context.Context, string) (ai.SearchIntent, error)
+	GenerateSearchIntentUsecase(context.Context, string, []ai.SearchRefinement) (ai.SearchIntent, error)
 }
 
 type aiUsecase struct{}
@@ -136,12 +136,21 @@ func (s *aiUsecase) GenerateSiteChatUsecase(
 }
 
 
-func (s *aiUsecase) GenerateSearchIntentUsecase(ctx context.Context, query string) (ai.SearchIntent, error) {
+func (s *aiUsecase) GenerateSearchIntentUsecase(ctx context.Context, query string, refinements []ai.SearchRefinement) (ai.SearchIntent, error) {
 	query = strings.TrimSpace(query)
-	if query == "" || utf8.RuneCountInString(query) > 200 {
+	if query == "" || utf8.RuneCountInString(query) > 200 || len(refinements) > 3 {
 		return ai.SearchIntent{}, model.ErrInvalid
 	}
-	intent, err := ai.NewVertexGenerator().GenerateSearchIntent(ctx, query)
+	cleaned := make([]ai.SearchRefinement, 0, len(refinements))
+	for _, ref := range refinements {
+		q := strings.TrimSpace(ref.Question)
+		a := strings.TrimSpace(ref.Answer)
+		if q == "" || a == "" || utf8.RuneCountInString(q) > 120 || utf8.RuneCountInString(a) > 80 {
+			return ai.SearchIntent{}, model.ErrInvalid
+		}
+		cleaned = append(cleaned, ai.SearchRefinement{Question: q, Answer: a})
+	}
+	intent, err := ai.NewVertexGenerator().GenerateSearchIntent(ctx, query, cleaned)
 	if err != nil {
 		return ai.SearchIntent{}, fmt.Errorf("%w: %w", model.ErrUpstream, err)
 	}

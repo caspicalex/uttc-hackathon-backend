@@ -51,7 +51,7 @@ func (*testAIService) GenerateSiteChatUsecase(context.Context, []ai.ChatMessage,
 	}, nil
 }
 
-func (*testAIService) GenerateSearchIntentUsecase(context.Context, string) (ai.SearchIntent, error) {
+func (*testAIService) GenerateSearchIntentUsecase(context.Context, string, []ai.SearchRefinement) (ai.SearchIntent, error) {
 	return ai.SearchIntent{
 		Categories:    []string{"ファッション"},
 		Subcategories: []string{"トップス"},

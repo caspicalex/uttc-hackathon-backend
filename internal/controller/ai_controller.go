@@ -109,12 +109,13 @@ func (h *AIHandler) SiteChat(w http.ResponseWriter, r *http.Request) {
 
 func (h *AIHandler) Search(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		Query string `json:"query"`
+		Query       string                `json:"query"`
+		Refinements []ai.SearchRefinement `json:"refinements"`
 	}
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	intent, err := h.aiService.GenerateSearchIntentUsecase(r.Context(), input.Query)
+	intent, err := h.aiService.GenerateSearchIntentUsecase(r.Context(), input.Query, input.Refinements)
 	if err != nil {
 		writeServiceError(w, err)
 		return

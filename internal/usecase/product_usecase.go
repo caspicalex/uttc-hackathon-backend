@@ -94,7 +94,7 @@ func (s *productUsecase) GetPriceHistogramUsecase(ctx context.Context, category,
 	if minPrice == maxPrice {
 		buckets = []model.PriceBucket{{MinPrice: minPrice, MaxPrice: maxPrice, Count: len(prices)}}
 	} else {
-		step := nicePriceStep(maxPrice - minPrice)
+		step := getPriceStep(maxPrice - minPrice)
 		origin := (minPrice / step) * step
 		bucketCount := (maxPrice-origin)/step + 1
 		buckets = make([]model.PriceBucket, bucketCount)
@@ -122,13 +122,13 @@ func (s *productUsecase) GetPriceHistogramUsecase(ctx context.Context, category,
 	}, nil
 }
 
-func nicePriceStep(span int) int {
-	niceSteps := []int{
+func getPriceStep(span int) int {
+	steps := []int{
 		100, 200, 500, 1000, 2000, 2500, 5000,
 		10000, 15000, 20000, 25000, 50000, 100000, 200000, 500000, 1000000,
 	}
 	target := (span + 4) / 5
-	for _, step := range niceSteps {
+	for _, step := range steps {
 		if step >= target {
 			return step
 		}
